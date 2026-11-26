@@ -23,8 +23,8 @@ Proven end to end by `apps/partner-mock` (external path) and
   Secrets and injected into pods; partners never handle them.
 - **Declarative topics**: topics and retention are declared in the platform
   chart and created on every deploy.
-- **Partner documentation**: `docs/kafka-partner-integration.md` and
-  `docs/sso-partner-integration.md` for externally hosted components.
+- **Partner documentation**: the partner guide in the repository wiki (both
+  hosting paths), and `docs/sso-partner-integration.md` for user login.
 
 ### What stops partners from adding components themselves
 
@@ -221,7 +221,7 @@ PostgreSQL with a stable generated password and puts the connection string in
 ## 3. Onboarding by request
 
 Partners **request**; NTUA **applies**. Requests arrive by email, using a
-template in `docs/partners-onboarding.md` (a GitHub issue form was dropped: this
+template on the wiki's "Request access" page (a GitHub issue form was dropped: this
 repository is public, and requests carry contact details). The template asks
 for:
 
@@ -344,5 +344,5 @@ Decided: T4.2 runs the platform's datastores; other partners use data through
 Kafka topics and do not connect to the databases; partners deploy their own
 charts through the deploy workflow, behind the automated check.
 
-> The partner-facing version of this model is
-> [docs/partners-onboarding.md](../partners-onboarding.md).
+> The partner-facing version of this model is the
+> [partner guide in the wiki](https://github.com/D-NAVIO-Project/d-navio-platform/wiki).

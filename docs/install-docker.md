@@ -22,8 +22,8 @@ Optional:
 ## Clone Repository
 
 ```bash
-git clone https://github.com/epu-ntua/d-navio.git
-cd d-navio
+git clone https://github.com/D-NAVIO-Project/d-navio-platform.git
+cd d-navio-platform
 ```
 
 ## Start Development Stack
@@ -132,7 +132,7 @@ For VM deployment the following will need to be validated:
 
 ## Kubernetes Deployment
 
-For Kubernetes deployment, see the root README Kubernetes section.
+For Kubernetes deployment, see [install-k8s.md](install-k8s.md).
 The current Kubernetes baseline uses:
 
 - kubeadm single-node cluster

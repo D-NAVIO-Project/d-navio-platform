@@ -6,194 +6,120 @@
   </picture>
 </p>
 
-# D-NAVIO
+# D-NAVIO Platform
 
-Initial infrastructure setup for the D-NAVIO Digital Twin platform.
+The shared platform of the D-NAVIO Digital Twin ecosystem: the message broker
+and identity service that the project's components use to exchange data, and
+the tooling partners use to deploy their components on it.
 
-This repository contains the initial deployment configuration and documentation
-for the D-NAVIO core platform services.
+## What it provides
 
-Docker Compose is maintained as the validated development/bootstrap baseline,
-while this branch introduces the Kubernetes bootstrap deployment for the
-development cluster.
+- **Kafka** (KRaft, single node): the message broker. Components publish and
+  read on agreed topics, and log in with a Keycloak token (OAUTHBEARER).
+- **Keycloak**: identities for components and people, organisations and roles.
+- **A deployment path for partners**: a component chart and shared build and
+  deploy pipelines, so partners deploy from their own repository.
 
-## Platform Components
+Data stays with the component that owns it; Kafka is a delivery channel, not a
+database. See [docs/architecture.md](docs/architecture.md).
 
-The initial platform stack includes:
+## For partners
 
-- **Kafka** (KRaft mode) — asynchronous event backbone and message broker
-- **Keycloak** — authentication and identity management
+The partner guide is in the
+**[wiki](https://github.com/D-NAVIO-Project/d-navio-platform/wiki)**: how the
+platform works, requesting access, and deploying a component at NTUA or
+connecting one from your own premises.
 
-## Architecture Principles
+## Environments
 
-D-NAVIO uses Kafka as the event backbone for live events and async
-communication between platform components (DML, DYNAMO, DSS, XAI, FRS,
-UI backend, Observability). Data stays with the component that owns it.
-Authentication and authorisation are handled through Keycloak.
+Both run on the NTUA VM. Merging to `main` deploys the platform to dev, and
+then to pilot.
 
-Kafka carries live events only — it is not used as a database.
-The initial logical topic set covers:
+| | Namespace | Keycloak, from outside | Kafka, from outside | Inside the cluster |
+|---|---|---|---|---|
+| dev | `dnavio-dev` | HTTPS port `30443` | port `30094` (SASL_SSL) | `keycloak:8080`, `kafka:9092` |
+| pilot | `dnavio-pilot` | HTTPS port `32443` | port `32094` (SASL_SSL) | `keycloak:8080`, `kafka:9092` |
 
-- `dnavio.telemetry.raw` / `dnavio.telemetry.processed`
-- `dnavio.alerts`
-- `dnavio.failures`
-- `dnavio.risk`
+The Keycloak admin console is reachable only from the NTUA VPN; see
+[docs/keycloak-guide.md](docs/keycloak-guide.md).
 
-## Kafka Message Broker Validation
+## Topics
 
-Kafka is used as the asynchronous event backbone of the D-NAVIO platform.
+Defined in [helm/dnavio-platform/values.yaml](helm/dnavio-platform/values.yaml)
+(`kafka.topics`) and created on every deploy:
 
-For topic creation and producer/consumer validation, see
-[`docs/kafka-guide.md`](docs/kafka-guide.md).
+| Topic | Published by |
+|---|---|
+| `dnavio.dml.telemetry.raw` | DML (T4.2) |
+| `dnavio.dml.telemetry.normalized` | DML (T4.2) |
+| `dnavio.dml.deadletter` | DML (T4.2) |
+| `dnavio.frs.failures.reported` | FRS (T4.2) |
+| `dnavio.frs.hydra.probability-update` | FRS (T4.2) |
+| `dnavio.hydra.riskscores` | HYDRA |
+| `dnavio.frs.incidents.cyber` | Cybersecurity toolkit |
+| `dnavio.ops.admin-audit` | Platform administration only (an enforced access rule) |
 
-The initial logical topic set includes:
+## Installing and deploying
 
-- `dnavio.telemetry.raw`
-- `dnavio.telemetry.processed`
-- `dnavio.alerts`
-- `dnavio.failures`
-- `dnavio.risk`
+The platform is deployed by the **Deploy** pipeline
+([.github/workflows/deploy.yml](.github/workflows/deploy.yml)) on every merge to
+`main`, not by hand. To set up a cluster and the pipeline from scratch, see
+[docs/install-k8s.md](docs/install-k8s.md).
 
-## Prerequisites
-
-**Kubernetes setup:**
-
-- `kubectl`
-- A running Kubernetes cluster (validated with kubeadm + Flannel on a single-node VM)
-- Git
-
-**Docker Compose setup (bootstrap baseline):**
-
-- Docker
-- Docker Compose
-- Git
-
-Optional: VS Code, PyCharm
-
-## Installing
+To check that a running environment works end to end (token, read, write,
+refusals), run on the VM:
 
 ```bash
-git clone https://github.com/epu-ntua/d-navio.git
-cd d-navio
+scripts/demo/wp4-platform-demo.sh dnavio-dev
 ```
 
-## Running
+## Trying it locally
 
-### Kubernetes development cluster
-
-Apply the storage provisioner first (required on bare kubeadm clusters with no default StorageClass):
-
-```bash
-kubectl apply -f infra/local-path-provisioner.yaml
-```
-
-> **Note:** `local-path-provisioner` is used only for the single-node development cluster.
-> Pilot-grade or production-like deployments should use a proper CSI-backed storage solution,
-> such as Longhorn, Rook/Ceph, NFS CSI, or cloud-managed persistent volumes depending on the
-> target infrastructure.
-
-Deploy all platform services:
-
-```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/
-```
-
-Check status:
-
-```bash
-kubectl get pods,pvc,svc -n dnavio-dev
-```
-
-See [`docs/install-k8s.md`](docs/install-k8s.md) for the full Kubernetes installation guide.
-
-### Docker Compose bootstrap baseline
+A Docker Compose file starts Kafka and Keycloak on your machine:
 
 ```bash
 docker compose -f docker/docker-compose.dev.yml up -d
 ```
 
-Stop:
+It is for trying things out only: Kafka runs without login, and Keycloak in
+development mode (`admin` / `adminadmin`). See
+[docs/install-docker.md](docs/install-docker.md).
 
-```bash
-docker compose -f docker/docker-compose.dev.yml down
-```
-
-See [`docs/install-docker.md`](docs/install-docker.md) for the full Docker installation guide.
-
-## Service Endpoints
-
-### Kubernetes (via port-forward)
-
-Services are ClusterIP — access them with `kubectl port-forward`:
-
-```bash
-kubectl port-forward svc/keycloak 18080:8080 -n dnavio-dev
-```
-
-| Service       | Forwarded endpoint           |
-|---------------|------------------------------|
-| Keycloak      | `http://localhost:18080`     |
-
-### Docker Compose
-
-| Service       | Endpoint                |
-|---------------|-------------------------|
-| Kafka broker  | `localhost:9092`        |
-| Keycloak      | `http://localhost:8080` |
-
-Default development credentials: `admin / adminadmin`
-
-## Repository Structure
+## Repository structure
 
 ```text
-d-navio/
-├── assets/
-├── docker/
-│   └── docker-compose.dev.yml
-├── docs/
-│   ├── architecture.md
-│   ├── install-docker.md
-│   ├── install-k8s.md
-│   ├── kafka-guide.md
-│   └── partners-onboarding.md
-├── infra/
-│   └── local-path-provisioner.yaml
-└── k8s/
-    ├── namespace.yaml
-    ├── kafka-deployment.yaml
-    ├── kafka-service.yaml
-    ├── kafka-data-persistentvolumeclaim.yaml
-    ├── keycloak-deployment.yaml
-    ├── keycloak-service.yaml
-└── scripts/
-    └── kafka/
-        ├── create-topics.sh
-        ├── list-topics.sh
-        ├── produce-test-message.sh
-        └── consume-topic.sh
+.github/workflows/   checks (validate), platform deploy, shared partner pipelines
+apps/
+  test-producer/     NTUA reference component, deployed like a partner's
+  partner-mock/      mock outside partner that tests the external connection path
+assets/              logos
+docker/              local Docker Compose stack
+docs/
+  architecture.md    the platform and where data lives
+  install-k8s.md     setting up a cluster and the deploy pipeline
+  install-docker.md  the local stack
+  kafka-guide.md, keycloak-guide.md, sso-partner-integration.md
+  operations/        CI, Kafka authentication, access model, T4.2 integration
+  design/            partner integration model
+helm/
+  dnavio-platform/   the platform chart: Kafka, Keycloak, topics, identities
+  dnavio-component/  the chart partners deploy their components with
+infra/               storage provisioner for a fresh single-node cluster
+scripts/
+  demo/              end-to-end platform demo
+  tests/             T4.2 integration smoke test
+  tls/               development certificates
+  kafka/, keycloak/  operator helpers
+  partner-policy/    checks a partner's own chart before it is deployed
+  ci/                YAML checks used by the validate pipeline
 ```
-
-## Deployment Targets
-
-| Environment         | Stack                 | Status    |
-|---------------------|-----------------------|-----------|
-| Development VM      | Docker Compose        | Validated |
-| Development cluster | Kubernetes (kubeadm)  | Validated |
-| Integration / Test  | Kubernetes            | Planned   |
-| Pilot / Demo        | Kubernetes            | Planned   |
 
 ## Contributing
 
-Please read `CONTRIBUTING.md` for the expected workflow.
+Please read [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Authors
 
 - Michael Kontoulis
 - George Doukas
 - George Nanos
-- Sofianos Lampropoulos
-
-## License
-
-License information will be added.

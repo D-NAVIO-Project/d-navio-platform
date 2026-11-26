@@ -6,8 +6,9 @@ MAG-environment identity from `docs/operations/rbac-access-model.md`), fetches
 tokens from the **HTTPS** token endpoint, connects to the Kafka **external
 SASL_SSL** listener at the public address, and verifies TLS against the
 environment's dev CA. It never uses in-cluster shortcuts, so a successful run
-proves the exact path a real partner will take — and validates
-`docs/kafka-partner-integration.md` end to end.
+proves the exact path a real partner will take — and validates the partner
+guide's [Hosted at your premises](https://github.com/D-NAVIO-Project/d-navio-platform/wiki/Hosted-at-your-premises)
+page end to end.
 
 ## Endpoints
 
