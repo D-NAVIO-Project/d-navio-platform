@@ -38,7 +38,7 @@ this document addresses each one.
 | 3 | **Onboarding requires editing platform code.** Identities are a hard-coded list in the Keycloak bootstrap Job. | Every new partner is a custom script change. | [Onboarding](#3-onboarding-by-request) |
 | 4 | **No isolation between partners.** Shared namespace, allow-all fallback for unlisted topics. | Name collisions; one partner's memory spike can evict the platform. | [Shared namespace](#4-one-shared-namespace) |
 | 5 | **Short service names.** Kafka advertises `kafka:9092`. | Only works inside the platform namespace. | [Shared namespace](#4-one-shared-namespace) |
-| 6 | **Capacity.** One VM, 11 GiB RAM. | Heavy components may not fit. | [Capacity](#5-capacity) |
+| 6 | **Capacity.** One VM, 7.8 GiB RAM. | Heavy components may not fit. | [Capacity](#5-capacity) |
 
 ## The model
 
@@ -278,7 +278,7 @@ trusted, or needs a hard memory cap.
 |---|---|---|
 | Platform (Kafka, Keycloak), per environment | 0.75 GiB | 1.4 GiB |
 | Platform, dev + pilot | 1.5 GiB | 2.8 GiB |
-| VM total | 11 GiB | |
+| VM total | 7.8 GiB | |
 
 T4.2's datastores come out of T4.2's budget. For reference, T4.2 reports
 **~140 MB for all its Go services combined**; its databases are the heavier
