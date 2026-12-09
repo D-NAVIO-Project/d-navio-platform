@@ -16,6 +16,17 @@ kafka:
   nodeId: 1
   storage:
     size: 5Gi
+  # JVM heap and container memory. The limit must leave room above -Xmx for the
+  # JVM's non-heap memory (metaspace, threads, network buffers): with a 512m
+  # heap, 640Mi left ~128Mi and the broker was OOM-killed. Keep about 400Mi of
+  # headroom above the heap. Topic data lives on the PVC, not in this memory.
+  heapOpts: "-Xms256m -Xmx512m"
+  resources:
+    requests:
+      memory: "640Mi"
+      cpu: "100m"
+    limits:
+      memory: "1Gi"
   # External SASL/OAUTHBEARER listener. Partners (e.g. Maggioli) connect here
   # with a Keycloak token. advertisedHost:nodePort must be reachable by them.
   external:
