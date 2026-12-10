@@ -2,3 +2,7 @@
 kafka:
   storage:
     size: 2Gi
+
+# The public proxy runs in dev only: it holds ports 80 and 443 of the shared node.
+proxyManager:
+  enabled: true

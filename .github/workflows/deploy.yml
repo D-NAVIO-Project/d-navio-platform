@@ -59,6 +59,23 @@ jobs:
           NS=dnavio-dev
           kubectl delete svc keycloak-external -n "$NS" --ignore-not-found
 
+      # One-time migration: NPM was installed as its own release,
+      # dnavio-proxy-manager. Remove it (its volume claims are kept) and hand
+      # the claims to this release. The proxy is down until the deploy ends.
+      - name: Move the standalone proxy manager into the platform
+        run: |
+          NS=dnavio-dev
+          if helm status dnavio-proxy-manager -n "$NS" > /dev/null 2>&1; then
+            helm uninstall dnavio-proxy-manager -n "$NS" --wait
+          fi
+          for pvc in proxy-manager-data proxy-manager-letsencrypt; do
+            if kubectl get pvc "$pvc" -n "$NS" > /dev/null 2>&1; then
+              kubectl annotate pvc "$pvc" -n "$NS" --overwrite \
+                meta.helm.sh/release-name=dnavio-platform \
+                meta.helm.sh/release-namespace="$NS"
+            fi
+          done
+
       - name: Deploy to dnavio-dev
         env:
           KEYCLOAK_PASS: ${{ secrets.KEYCLOAK_ADMIN_PASSWORD }}
@@ -82,6 +99,7 @@ jobs:
             --timeout 15m
           kubectl rollout status deployment/keycloak -n dnavio-dev --timeout=5m
           kubectl rollout status deployment/gateway -n dnavio-dev --timeout=3m
+          kubectl rollout status deployment/proxy-manager -n dnavio-dev --timeout=5m
           kubectl rollout status deployment/kafka -n dnavio-dev --timeout=10m
 
   deploy-pilot:

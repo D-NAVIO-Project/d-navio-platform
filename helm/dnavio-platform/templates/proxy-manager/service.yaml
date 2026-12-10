@@ -1,0 +1,19 @@
+{{- if .Values.proxyManager.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: proxy-manager
+  labels:
+    {{- include "dnavio-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy-manager
+spec:
+  type: ClusterIP
+  ports:
+    - name: admin
+      port: 81
+      targetPort: admin
+      protocol: TCP
+  selector:
+    {{- include "dnavio-platform.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy-manager
+{{- end }}
