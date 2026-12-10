@@ -1,0 +1,69 @@
+{{- if .Values.proxyManager.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy-manager
+  labels:
+    {{- include "dnavio-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy-manager
+spec:
+  # SQLite and host ports: a single replica only.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "dnavio-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: proxy-manager
+  template:
+    metadata:
+      labels:
+        {{- include "dnavio-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: proxy-manager
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: proxy-manager
+          image: "{{ .Values.proxyManager.image.repository }}:{{ .Values.proxyManager.image.tag }}"
+          ports:
+            - name: http
+              containerPort: 80
+              hostPort: {{ .Values.proxyManager.hostPorts.http }}
+              protocol: TCP
+            - name: https
+              containerPort: 443
+              hostPort: {{ .Values.proxyManager.hostPorts.https }}
+              protocol: TCP
+            # Admin UI on the node's loopback only, for SSH tunnels.
+            # Keep hostIP: without it, the port is open on every interface.
+            - name: admin
+              containerPort: 81
+              hostPort: {{ .Values.proxyManager.hostPorts.admin }}
+              hostIP: 127.0.0.1
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: admin
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: admin
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          resources:
+            {{- toYaml .Values.proxyManager.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: letsencrypt
+              mountPath: /etc/letsencrypt
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: proxy-manager-data
+        - name: letsencrypt
+          persistentVolumeClaim:
+            claimName: proxy-manager-letsencrypt
+{{- end }}
