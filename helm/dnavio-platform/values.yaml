@@ -226,3 +226,29 @@ keycloak:
     dnavioApi:
       clientId: dnavio-api
       secret: ""
+
+# Nginx Proxy Manager: public reverse proxy on the node's ports 80 and 443
+# (templates/proxy-manager). Proxy hosts and certificates are managed in its UI.
+# Only one release per node can hold these ports, and dev and pilot share the
+# node, so enable it in one environment at most. Before enabling it where it
+# already runs as its own release, see docs/operations/proxy-manager.md.
+proxyManager:
+  enabled: false
+  image:
+    repository: jc21/nginx-proxy-manager
+    tag: "2.17.1"
+  hostPorts:
+    http: 80
+    https: 443
+    admin: 8181           # loopback only
+  storage:
+    data:
+      size: 1Gi           # settings, database, logs
+    letsencrypt:
+      size: 256Mi         # certificates and keys
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
