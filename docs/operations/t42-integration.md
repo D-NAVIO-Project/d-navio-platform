@@ -25,8 +25,11 @@ the endpoints below are in-cluster Service names.
 | Token endpoint | `http://keycloak:8080/realms/d-navio/protocol/openid-connect/token` | client-credentials grant; tokens live 5 min |
 | Topics | all T4.2 topics pre-created | incl. `dnavio.frs.hydra.probability-update`, `dnavio.hydra.riskscores`, `dnavio.frs.incidents.cyber` |
 
-The in-cluster token endpoint issues tokens whose `iss` is the pinned external
-hostname, which is what the broker validates — no extra configuration needed.
+The in-cluster token endpoint issues tokens whose `iss` is the realm's public
+address, which is what the broker validates — no extra configuration needed. A
+service that validates tokens itself must expect that address too:
+`https://platform.d-navio.eu/realms/d-navio` in dev,
+`https://147.102.6.143:32443/realms/d-navio` in pilot.
 
 ### Credentials
 

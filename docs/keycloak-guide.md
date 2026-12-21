@@ -20,16 +20,33 @@ client's secret is taken from the `keycloak-client-secrets` Kubernetes Secret
 
 ## Stable Issuer (important)
 
-Keycloak is pinned to a fixed frontend URL via `KC_HOSTNAME`
-(`keycloak.hostname` in the Helm values, e.g. `https://147.102.6.143:30443`).
+Keycloak has two fixed addresses, both set in the Helm values:
 
-This guarantees every issued token carries the **same `iss` claim** regardless of
-how it was requested — in-cluster (`keycloak:8080`), via the NodePort, or by a
-partner. Kafka validates `iss` against this exact value, so it must be stable.
-`KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true` lets in-cluster clients still reach the
-token endpoint at `keycloak:8080` while receiving tokens stamped with the pinned
-issuer. Kafka's `EXPECTED_ISSUER` is derived from the *same* `keycloak.hostname`
-value, so issuer and expected-issuer can never drift.
+| Setting | Used for | dev | pilot |
+|---------|----------|-----|-------|
+| `keycloak.hostname` (`KC_HOSTNAME`) | Admin console and `master` realm | `https://147.102.6.143:30443` | `https://147.102.6.143:32443` |
+| `keycloak.publicUrl` (the realm's Frontend URL) | User login pages and the issuer of the `d-navio` realm | `https://platform.d-navio.eu` | not set: `keycloak.hostname` is used |
+
+Every token of the realm therefore carries the **same `iss` claim**, regardless
+of how it was requested: in-cluster (`keycloak:8080`), through either address, or
+by a partner. Kafka validates `iss` against this exact value. Its
+`EXPECTED_ISSUER` comes from the *same* setting, so the two cannot drift.
+`KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true` lets in-cluster clients keep using the
+token endpoint at `keycloak:8080`.
+
+The setup job writes `keycloak.publicUrl` into the realm on every deploy. Change
+it in the values, not in the admin console: a change made there breaks Kafka
+logins until the next deploy.
+
+**Changing the issuer** (setting, changing or clearing `keycloak.publicUrl`):
+
+- Kafka restarts, and refuses tokens issued before the change. Clients recover
+  when they fetch a new token, within 5 minutes.
+- A service that checks `iss` itself needs the new value at the same moment.
+  Clients that only fetch tokens and pass them on need no change.
+- An application where users log in must use the new address as its Keycloak
+  base URL. OIDC libraries refuse an issuer that differs from it.
+- To undo it, restore the old value and deploy again.
 
 ## TLS
 
@@ -47,6 +64,10 @@ it is git-ignored and never committed. In-cluster clients continue to use plain
 HTTP on `keycloak:8080` (trusted network), so the broker's JWKS fetch never needs
 to trust the self-signed cert.
 
+In dev, `https://platform.d-navio.eu` reaches the same gateway through Nginx
+Proxy Manager, with a Let's Encrypt certificate that clients already trust: no CA
+file is needed there. See [operations/proxy-manager.md](operations/proxy-manager.md).
+
 > This is a dev CA. Replace it with a properly issued certificate in
 > `feat/secrets-management` before production use.
 
@@ -62,10 +83,12 @@ hardening step.)
 | Context | URL |
 |---------|-----|
 | In-cluster (backchannel) | `http://keycloak:8080` |
-| External | `https://147.102.6.143:30443` |
+| User login (dev) | `https://platform.d-navio.eu` |
 | Admin console | `https://147.102.6.143:30443`, from the NTUA VPN only |
-| Token endpoint | `https://147.102.6.143:30443/realms/d-navio/protocol/openid-connect/token` |
-| Issuer (`iss`) | `https://147.102.6.143:30443/realms/d-navio` |
+| Token endpoint | `https://platform.d-navio.eu/realms/d-navio/protocol/openid-connect/token`, or the same path on `https://147.102.6.143:30443` |
+| Issuer (`iss`) | `https://platform.d-navio.eu/realms/d-navio`, from either endpoint |
+
+These are the dev addresses. Pilot uses `https://147.102.6.143:32443` for all of them.
 
 ## Admin Console
 

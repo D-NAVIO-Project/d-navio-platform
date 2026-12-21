@@ -3,6 +3,12 @@ kafka:
   storage:
     size: 2Gi
 
+# Users of the platform realm log in on the public name, served by the proxy
+# below with a Let's Encrypt certificate. The admin console stays on
+# keycloak.hostname.
+keycloak:
+  publicUrl: "https://platform.d-navio.eu"
+
 # The public proxy runs in dev only: it holds ports 80 and 443 of the shared node.
 proxyManager:
   enabled: true
