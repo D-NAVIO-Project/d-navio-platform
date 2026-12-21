@@ -67,17 +67,18 @@ Advanced tab:
 ```nginx
 proxy_buffer_size 16k;
 proxy_buffers 8 16k;
-
-location = / {
-    return 302 /realms/d-navio/account;
-}
 ```
+
+There must be no `location` rules here: the gateway decides what this name shows
+(the web interface and the sign-in pages). An older setup had a `location = /`
+that sent people to their account page. Remove it, or the web interface stays
+hidden behind it.
 
 **Forward to `gateway`, never to `keycloak`.** The gateway keeps the admin console
 and the `master` realm closed to the public. Pointing at Keycloak would skip it.
 
-Users of the `d-navio` realm log in on this domain (`keycloak.publicUrl`), so
-browser logins in dev need NPM running. Tokens for components do not pass through
+The web interface and the sign-in pages are on this domain (`keycloak.publicUrl`), so
+both need NPM running in dev. Tokens for components do not pass through
 it, and the admin console stays on `keycloak.hostname`; see
 [keycloak-guide.md](../keycloak-guide.md#stable-issuer-important).
 

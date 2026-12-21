@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Create login accounts for people in the platform realm, from a CSV file.
+"""Create accounts for people in the platform realm, from a CSV file.
 
-Run it on the VM. The accounts work on the platform's login page only: they give
-no access to the admin console. Each new person gets a temporary password,
+Run it on the VM. People use the account to sign in to D-NAVIO's web applications
+(single sign-on). It gives no access to Keycloak's admin console or to Kafka. Each new person gets a temporary password,
 printed once, and must choose their own at the first login.
 
     python3 scripts/keycloak/create-users.py dnavio-dev ~/people.csv --dry-run
@@ -197,7 +197,7 @@ def main():
               "and separately from the address:\n")
         for email, password in passwords:
             print("  {}  {}".format(email, password))
-        print("\nThey log in at {}/account\nand choose their own password there.".format(address))
+        print("\nThey sign in at {} and choose their own\npassword the first time.".format(address.split("/realms/")[0]))
     return 1 if failed else 0
 
 

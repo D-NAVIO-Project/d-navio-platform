@@ -129,3 +129,4 @@ jobs:
           test -f docs/operations/rbac-access-model.md
           test -f docs/operations/t42-integration.md
           test -f docs/operations/cluster-overview.md
+          test -f docs/operations/web-interface.md

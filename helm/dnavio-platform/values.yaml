@@ -87,10 +87,9 @@ kafka:
         - svc-admin
 
 # Gateway (nginx): the platform's entry point for HTTPS traffic from outside the
-# cluster, in its own pod (templates/gateway). Today it fronts Keycloak only;
-# routes to components are added here as they need access from outside. Kafka
-# has its own external port. In-cluster clients (keycloak:8080, kafka:9092) do
-# not pass through it.
+# cluster, in its own pod (templates/gateway). It fronts Keycloak and, on
+# keycloak.publicUrl, the web interface. Kafka has its own external port.
+# In-cluster clients (keycloak:8080, kafka:9092) do not pass through it.
 gateway:
   image:
     repository: nginxinc/nginx-unprivileged
@@ -104,6 +103,12 @@ gateway:
     adminAllowedCIDRs:
       - 147.102.6.0/24        # NTUA range
       - 147.102.224.140/32    # single admin address
+  # The web interface (repository d-navio-ui), shown on keycloak.publicUrl. Its
+  # Service in this namespace, as named by the component chart:
+  # <partner>-<component>. See docs/operations/web-interface.md.
+  webInterface:
+    service: ui-web
+    port: 8080
 
 keycloak:
   image:
@@ -137,6 +142,11 @@ keycloak:
   # Rule for the passwords people choose (Keycloak password policy). Accounts
   # are created with scripts/keycloak/create-users.py, never listed here.
   passwordPolicy: "length(12) and notUsername and notEmail"
+  # Applications where people sign in through Keycloak (single sign-on). They
+  # run in the browser and have no secret. `urls` are the only addresses a
+  # sign-in is returned to. An application that also uses Kafka needs a
+  # service account in componentClients for that.
+  loginClients: []
   # Identities and realm roles are provisioned by the bootstrap Job following
   # docs/operations/rbac-access-model.md: per-component service accounts
   # (svc-dml, svc-frs, svc-dynamo, svc-admin) and human realm roles (operator,

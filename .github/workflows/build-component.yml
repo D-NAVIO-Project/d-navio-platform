@@ -33,6 +33,14 @@ on:
         description: Build arguments, one KEY=VALUE per line
         type: string
         default: ""
+      artifact:
+        description: Name of an artifact from an earlier job of the same run, placed in the repository before the build (optional). For applications whose own build needs much memory; run that job on a GitHub machine.
+        type: string
+        default: ""
+      artifact-path:
+        description: Folder for the artifact, relative to the repository root
+        type: string
+        default: dist
     outputs:
       image:
         description: Imported image reference
@@ -60,6 +68,7 @@ jobs:
       DOCKERFILE: ${{ inputs.dockerfile }}
       CONTEXT: ${{ inputs.context }}
       BUILD_ARGS: ${{ inputs.build-args }}
+      ARTIFACT_PATH: ${{ inputs.artifact-path }}
       TAG: ${{ github.sha }}
     steps:
       - name: Validate inputs
@@ -71,7 +80,7 @@ jobs:
             library|dnavio|dnavio-platform|platform)
               echo "::error::partner '$PARTNER' is reserved"; exit 1 ;;
           esac
-          for p in "$DOCKERFILE" "$CONTEXT"; do
+          for p in "$DOCKERFILE" "$CONTEXT" "$ARTIFACT_PATH"; do
             case "$p" in
               /*|*..*) echo "::error::'$p' must be a path inside the repository"; exit 1 ;;
             esac
@@ -79,6 +88,13 @@ jobs:
 
       - name: Check out partner repository
         uses: actions/checkout@v4
+
+      - name: Add files built earlier in this run
+        if: ${{ inputs.artifact != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: ${{ inputs.artifact-path }}
 
       - name: Build image
         id: build

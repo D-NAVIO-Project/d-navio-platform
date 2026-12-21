@@ -221,6 +221,39 @@ spec:
                   -r "${REALM}" -b '{}'
               done
 
+              {{- if .Values.keycloak.loginClients }}
+
+              # --- Applications where people sign in (keycloak.loginClients) ---
+              # They run in the browser, so they have no secret. Instead, a
+              # sign-in is only ever returned to the addresses listed for them,
+              # and must prove it started in the same browser (PKCE).
+              ensure_login_client() {
+                local cid="$1" body id
+                body="$(cat)"
+                id=$(lookup "${cid}" <<< "${CLIENT_IDS}")
+                if [ -z "${id}" ]; then
+                  echo "Creating login client '${cid}'."
+                  printf '%s' "${body}" | "$KCADM" create clients -r "${REALM}" -f -
+                else
+                  echo "Reconciling login client '${cid}' (${id})."
+                  printf '%s' "${body}" | "$KCADM" update "clients/${id}" -r "${REALM}" -f -
+                fi
+              }
+              {{- range .Values.keycloak.loginClients }}
+              {{- $origins := list }}
+              {{- $paths := list }}
+              {{- range .urls }}
+              {{- $origins = append $origins (trimSuffix "/" .) }}
+              {{- $paths = append $paths (printf "%s/*" (trimSuffix "/" .)) }}
+              {{- end }}
+              {{- $attributes := dict "pkce.code.challenge.method" "S256" "post.logout.redirect.uris" (join "##" $paths) }}
+              {{- $client := dict "clientId" .clientId "name" (.name | default .clientId) "description" (.description | default "") "enabled" true "protocol" "openid-connect" "publicClient" true "standardFlowEnabled" true "implicitFlowEnabled" false "directAccessGrantsEnabled" false "serviceAccountsEnabled" false "fullScopeAllowed" true "baseUrl" (first $origins) "redirectUris" $paths "webOrigins" $origins "attributes" $attributes }}
+              ensure_login_client {{ .clientId | quote }} <<'JSON'
+              {{ $client | toJson }}
+              JSON
+              {{- end }}
+              {{- end }}
+
               # Roles for people (FR-AUTH-02), from keycloak.realmRoles.
               {{- range .Values.keycloak.realmRoles }}
               ensure_realm_role {{ .name | quote }} {{ .description | default "" | quote }}

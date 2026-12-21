@@ -146,8 +146,11 @@ but Keycloak may change its own page.
 
 ## Accounts for People
 
-People from partners get an account in the `d-navio` realm. It works on the login
-page only: it gives no access to the admin console, which has its own accounts in
+Keycloak is the single sign-on (SSO) of D-NAVIO's web applications. People don't
+work in Keycloak: they open an application, it sends them to the sign-in page, and
+they come back signed in. The next application lets them in without asking again.
+
+For that they need an account in the `d-navio` realm. It gives no access to the admin console, which has its own accounts in
 the `master` realm, nor to Kafka, which accepts only components' tokens (see
 [operations/kafka-auth.md](operations/kafka-auth.md)).
 
@@ -187,6 +190,14 @@ existing passwords and only adds what is missing. Delete the file afterwards.
 - **Someone leaves:** same page, switch *Enabled* off, or delete the user.
 - **Too many wrong passwords** lock an account for a short while; it opens again by
   itself.
+
+### Applications that use the sign-in
+
+Each application has an entry in `keycloak.loginClients`, with the addresses it
+runs on. The setup job creates it in Keycloak. It has no secret, because it runs in
+the browser, and no access to Kafka. See
+[operations/web-interface.md](operations/web-interface.md) for the D-NAVIO web
+interface.
 
 ## Getting a Token
 
