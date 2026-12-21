@@ -4,8 +4,8 @@ Simulates an external partner integrating with the D-NAVIO platform by the
 book: it connects exclusively through the public endpoints (Kafka external
 SASL_SSL listener + HTTPS token endpoint), authenticates with its own
 service-account identity, and verifies TLS against the D-NAVIO dev CA.
-It deliberately follows docs/kafka-partner-integration.md so it also serves
-as a living validation of that guide.
+It deliberately follows the partner guide's "Hosted at your premises" page
+(repository wiki) so it also serves as a living validation of that guide.
 """
 import json
 import os

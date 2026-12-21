@@ -1,140 +1,134 @@
-# Kubernetes Bootstrap Installation Guide
+# Installing the Platform on Kubernetes
 
-## Purpose
+How the D-NAVIO platform is set up on a Kubernetes cluster. On the NTUA VM
+this is done once; after that, every merge to `main` redeploys the platform
+through the Deploy pipeline.
 
-This guide describes how to deploy the D-NAVIO platform on a Kubernetes
-development cluster. This is the deployment target introduced in the
-`feat/k8s-bootstrap` branch.
+For trying things locally without Kubernetes, see
+[install-docker.md](install-docker.md).
 
-The Docker Compose bootstrap baseline is documented separately in
-[`docs/install-docker.md`](install-docker.md).
+## 1. Cluster
 
-## Prerequisites
+- A single-node cluster, validated with kubeadm and Flannel, with `kubectl` and
+  `helm` on the VM.
+- A default storage class. Bare kubeadm clusters have none, so install the
+  vendored local-path provisioner (v0.0.30):
 
-- A running Kubernetes cluster (validated with kubeadm + Flannel on a single-node VM)
-- `kubectl` configured to reach the cluster
-- Git
+  ```bash
+  kubectl apply -f infra/local-path-provisioner.yaml
+  ```
 
-## Clone Repository
+  ```bash
+  kubectl get storageclass
+  ```
 
-```bash
-git clone https://github.com/epu-ntua/d-navio.git
-cd d-navio
-```
+  Expected:
 
-## Storage Provisioner
+  ```text
+  NAME                   PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE
+  local-path (default)   rancher.io/local-path   Delete          WaitForFirstConsumer
+  ```
 
-On bare kubeadm clusters there is no default StorageClass. PVCs will remain
-in `Pending` without one.
+  > The local-path provisioner suits a single-node development cluster only.
+  > A production-like setup needs proper storage (Longhorn, Rook/Ceph, NFS CSI
+  > or cloud volumes).
 
-Install the vendored local-path-provisioner (v0.0.30):
+## 2. Namespaces and certificates
 
-```bash
-kubectl apply -f infra/local-path-provisioner.yaml
-```
-
-> **Note:** `local-path-provisioner` is used only for the single-node development cluster.
-> Pilot-grade or production-like deployments should use a proper CSI-backed storage solution,
-> such as Longhorn, Rook/Ceph, NFS CSI, or cloud-managed persistent volumes depending on the
-> target infrastructure.
-
-Verify the StorageClass is registered as default:
+Keycloak's HTTPS port and Kafka's outside listener need a certificate in each
+environment. Create the namespaces, then one certificate per namespace:
 
 ```bash
-kubectl get storageclass
+kubectl create namespace dnavio-dev
 ```
-
-Expected output:
-
-```text
-NAME                   PROVISIONER             RECLAIMPOLICY   VOLUMEBINDINGMODE
-local-path (default)   rancher.io/local-path   Delete          WaitForFirstConsumer
-```
-
-## Deploy Platform Services
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/
+kubectl create namespace dnavio-pilot
 ```
-
-## Verify
 
 ```bash
-kubectl get pods,pvc,svc -n dnavio-dev
+scripts/tls/generate-dev-cert.sh dnavio-dev <VM address>
 ```
-
-Expected:
-
-- 2 pods `Running 1/1` — kafka, keycloak
-- 2 PVCs `Bound` — kafka-data, keycloak-data
-- 2 Services `ClusterIP` — kafka, keycloak
-
-## Access Services
-
-All services are `ClusterIP`. Use `kubectl port-forward` to reach them:
 
 ```bash
-kubectl port-forward svc/keycloak 18080:8080 -n dnavio-dev
+scripts/tls/generate-dev-cert.sh dnavio-pilot <VM address>
 ```
 
-| Service       | Forwarded endpoint           |
-|---------------|------------------------------|
-| Keycloak      | `http://localhost:18080`     |
+Each run creates a new self-signed CA and stores the server certificate in the
+Secret `dnavio-tls` of that namespace. It also writes `<namespace>-ca.crt` in
+the current folder: partners connecting from outside need this file to trust
+the platform. Send it to them privately; it is git-ignored and never committed.
 
-Default development credentials: `admin / adminadmin`
+## 3. Deploy pipeline
 
-## Kafka Validation
+The platform is deployed by
+[.github/workflows/deploy.yml](../.github/workflows/deploy.yml), which runs on a
+self-hosted GitHub Actions runner on the VM.
 
-After the broker pod is `Running`, create the D-NAVIO logical topics and
-validate end-to-end producer/consumer exchange.
+- **Runner:** register one on the VM with the label `dnavio-vm` (repository
+  Settings → Actions → Runners).
+- **What the runner's user needs:** `kubectl` with the context
+  `kubernetes-admin@kubernetes`, `helm`, `docker`, Python 3 with PyYAML, and
+  passwordless `sudo` for `ctr` (to import images built on the VM). The
+  pipelines print the exact sudoers line if it is missing.
+- **GitHub environments** `dev` and `pilot`, each with the secrets
+  `KEYCLOAK_ADMIN_PASSWORD` and `DNAVIO_API_CLIENT_SECRET`.
 
-Create topics (idempotent — safe to run multiple times):
+More detail: [operations/ci-bootstrap.md](operations/ci-bootstrap.md).
+
+## 4. Deploy
+
+- **Normally:** merge to `main`. The Validate checks run, then Deploy installs
+  the platform in `dnavio-dev`, and then in `dnavio-pilot`.
+- **By hand:** Actions → Deploy → Run workflow.
+
+Settings: [values.yaml](../helm/dnavio-platform/values.yaml), with overrides in
+[values-dev.yaml](../helm/dnavio-platform/values-dev.yaml) and
+[values-pilot.yaml](../helm/dnavio-platform/values-pilot.yaml).
+
+## 5. Check
 
 ```bash
-kubectl exec deploy/kafka -n dnavio-dev -- bash -c \
-  'for t in dnavio.telemetry.raw dnavio.telemetry.processed dnavio.alerts dnavio.failures dnavio.risk; do
-     kafka-topics --bootstrap-server kafka:9092 --create --topic "$t" \
-       --partitions 1 --replication-factor 1 --if-not-exists
-   done'
+kubectl get pods -n dnavio-dev
 ```
 
-List topics:
+Kafka and Keycloak should be `Running`.
 
 ```bash
-kubectl exec deploy/kafka -n dnavio-dev -- \
-  kafka-topics --bootstrap-server kafka:9092 --list
+kubectl get jobs -n dnavio-dev
 ```
 
-Producer test — publish one telemetry event:
+The setup jobs `keycloak-realm-bootstrap`, `kafka-topics-init` and
+`kafka-acls-init` should be complete.
+
+Then check end to end (token, read, write, refusals):
 
 ```bash
-echo '{"event_type":"sensor_update","timestamp":"2026-05-21T12:00:00Z","ship_id":"ship_001","component_id":"pump_01","sensor_id":"temp_01","value":82.4,"unit":"C"}' \
-  | kubectl exec -i deploy/kafka -n dnavio-dev -- \
-    kafka-console-producer --bootstrap-server kafka:9092 --topic dnavio.telemetry.raw
+scripts/demo/wp4-platform-demo.sh dnavio-dev
 ```
 
-Consumer test — read it back:
+## Reaching the platform
+
+| From | Kafka | Keycloak |
+|---|---|---|
+| Inside the cluster | `kafka:9092`, `SASL_PLAINTEXT` + `OAUTHBEARER` | `http://keycloak:8080` |
+| Outside, dev | `<VM address>:30094`, `SASL_SSL` + `OAUTHBEARER` | `https://<VM address>:30443` |
+| Outside, pilot | `<VM address>:32094`, `SASL_SSL` + `OAUTHBEARER` | `https://<VM address>:32443` |
+
+The Keycloak admin console is reachable only from the allowed addresses; see
+[keycloak-guide.md](keycloak-guide.md).
+
+## Removing the platform
+
+**Do not delete the namespaces.** They also hold partners' components and
+T4.2's databases.
+
+To remove only the platform from one environment:
 
 ```bash
-kubectl exec deploy/kafka -n dnavio-dev -- \
-  kafka-console-consumer --bootstrap-server kafka:9092 --topic dnavio.telemetry.raw \
-  --from-beginning --max-messages 1 --timeout-ms 20000
+helm uninstall dnavio-platform -n dnavio-dev
 ```
 
-The consumer should print the JSON message published above. This confirms:
-
-- Kafka topic creation
-- Producer publish
-- Consumer receive
-- Internal service DNS `kafka:9092`
-- Message broker baseline
-
-## Tear Down
-
-```bash
-kubectl delete namespace dnavio-dev
-```
-
-This removes all D-NAVIO platform resources in `dnavio-dev`. The
-`local-path-provisioner` in the `local-path-storage` namespace is unaffected.
+This also deletes Kafka's and Keycloak's stored data. The component
+credentials (`dnavio-component-credentials`) are kept, so components keep their
+secrets when the platform is installed again.

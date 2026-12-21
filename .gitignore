@@ -9,3 +9,7 @@ kubeconfig
 
 # Generated dev TLS CA certs (scripts/tls/generate-dev-cert.sh) — never commit
 *-ca.crt
+
+# Python bytecode caches
+__pycache__/
+*.pyc

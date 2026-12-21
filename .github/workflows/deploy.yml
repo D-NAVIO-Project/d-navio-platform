@@ -24,18 +24,6 @@ jobs:
       - name: Set kubectl context
         run: kubectl config use-context kubernetes-admin@kubernetes
 
-      - name: Migrate manually-applied resources to Helm
-        run: |
-          NS=dnavio-dev
-          RELEASE=dnavio-platform
-          if ! helm status "$RELEASE" -n "$NS" > /dev/null 2>&1; then
-            echo "No Helm release found — removing manually-applied resources before install"
-            kubectl delete deployment kafka keycloak minio \
-              -n "$NS" --ignore-not-found --timeout=90s || true
-            kubectl delete pvc kafka-data minio-data \
-              -n "$NS" --ignore-not-found --timeout=90s || true
-          fi
-
       - name: Unlock stuck Helm release
         run: |
           NS=dnavio-dev
@@ -48,16 +36,6 @@ jobs:
           elif [[ "$STATUS" == "pending-upgrade" || "$STATUS" == "pending-rollback" ]]; then
             helm rollback "$RELEASE" -n "$NS" || true
           fi
-
-      # One-time migration: the HTTPS node port moves from Service
-      # keycloak-external (gateway inside the Keycloak pod) to Service gateway
-      # (its own pod). Helm creates the new Service before removing the old
-      # one, which fails while the old one still holds the port, so remove it
-      # here. Outside access to Keycloak pauses until the gateway is ready.
-      - name: Release the node port for the gateway
-        run: |
-          NS=dnavio-dev
-          kubectl delete svc keycloak-external -n "$NS" --ignore-not-found
 
       # One-time migration: NPM was installed as its own release,
       # dnavio-proxy-manager. Remove it (its volume claims are kept) and hand
@@ -115,18 +93,6 @@ jobs:
       - name: Set kubectl context
         run: kubectl config use-context kubernetes-admin@kubernetes
 
-      - name: Migrate manually-applied resources to Helm
-        run: |
-          NS=dnavio-pilot
-          RELEASE=dnavio-platform
-          if ! helm status "$RELEASE" -n "$NS" > /dev/null 2>&1; then
-            echo "No Helm release found — removing manually-applied resources before install"
-            kubectl delete deployment kafka keycloak minio \
-              -n "$NS" --ignore-not-found --timeout=90s || true
-            kubectl delete pvc kafka-data minio-data \
-              -n "$NS" --ignore-not-found --timeout=90s || true
-          fi
-
       - name: Unlock stuck Helm release
         run: |
           NS=dnavio-pilot
@@ -139,11 +105,6 @@ jobs:
           elif [[ "$STATUS" == "pending-upgrade" || "$STATUS" == "pending-rollback" ]]; then
             helm rollback "$RELEASE" -n "$NS" || true
           fi
-
-      - name: Release the node port for the gateway
-        run: |
-          NS=dnavio-pilot
-          kubectl delete svc keycloak-external -n "$NS" --ignore-not-found
 
       - name: Deploy to dnavio-pilot
         env:

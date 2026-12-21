@@ -144,7 +144,8 @@ def main():
     if errors:
         for e in errors:
             print(f"::error::{e}")
-        print(f"{len(errors)} rule violation(s) — see docs/partners-onboarding.md, 'Your own chart'.")
+        print(f"{len(errors)} rule violation(s) — see "
+              "https://github.com/D-NAVIO-Project/d-navio-platform/wiki/Your-own-chart")
         sys.exit(1)
     print("All platform rules satisfied.")
 

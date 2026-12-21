@@ -23,8 +23,8 @@ Proven end to end by `apps/partner-mock` (external path) and
   Secrets and injected into pods; partners never handle them.
 - **Declarative topics**: topics and retention are declared in the platform
   chart and created on every deploy.
-- **Partner documentation**: `docs/kafka-partner-integration.md` and
-  `docs/sso-partner-integration.md` for externally hosted components.
+- **Partner documentation**: the partner guide in the repository wiki (both
+  hosting paths), and `docs/sso-partner-integration.md` for user login.
 
 ### What stops partners from adding components themselves
 
@@ -38,7 +38,7 @@ this document addresses each one.
 | 3 | **Onboarding requires editing platform code.** Identities are a hard-coded list in the Keycloak bootstrap Job. | Every new partner is a custom script change. | [Onboarding](#3-onboarding-by-request) |
 | 4 | **No isolation between partners.** Shared namespace, allow-all fallback for unlisted topics. | Name collisions; one partner's memory spike can evict the platform. | [Shared namespace](#4-one-shared-namespace) |
 | 5 | **Short service names.** Kafka advertises `kafka:9092`. | Only works inside the platform namespace. | [Shared namespace](#4-one-shared-namespace) |
-| 6 | **Capacity.** One VM, 11 GiB RAM. | Heavy components may not fit. | [Capacity](#5-capacity) |
+| 6 | **Capacity.** One VM, 7.8 GiB RAM. | Heavy components may not fit. | [Capacity](#5-capacity) |
 
 ## The model
 
@@ -221,7 +221,7 @@ PostgreSQL with a stable generated password and puts the connection string in
 ## 3. Onboarding by request
 
 Partners **request**; NTUA **applies**. Requests arrive by email, using a
-template in `docs/partners-onboarding.md` (a GitHub issue form was dropped: this
+template on the wiki's "Request access" page (a GitHub issue form was dropped: this
 repository is public, and requests carry contact details). The template asks
 for:
 
@@ -278,7 +278,7 @@ trusted, or needs a hard memory cap.
 |---|---|---|
 | Platform (Kafka, Keycloak), per environment | 0.75 GiB | 1.4 GiB |
 | Platform, dev + pilot | 1.5 GiB | 2.8 GiB |
-| VM total | 11 GiB | |
+| VM total | 7.8 GiB | |
 
 T4.2's datastores come out of T4.2's budget. For reference, T4.2 reports
 **~140 MB for all its Go services combined**; its databases are the heavier
@@ -344,5 +344,5 @@ Decided: T4.2 runs the platform's datastores; other partners use data through
 Kafka topics and do not connect to the databases; partners deploy their own
 charts through the deploy workflow, behind the automated check.
 
-> The partner-facing version of this model is
-> [docs/partners-onboarding.md](../partners-onboarding.md).
+> The partner-facing version of this model is the
+> [partner guide in the wiki](https://github.com/D-NAVIO-Project/d-navio-platform/wiki).

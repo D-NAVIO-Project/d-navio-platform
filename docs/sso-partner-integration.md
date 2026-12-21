@@ -274,7 +274,7 @@ After a successful login, the partner application receives:
 
 The `access_token` is a signed JWT issued by D-NAVIO Keycloak. It can be:
 - Passed as `Authorization: Bearer <token>` to D-NAVIO REST APIs
-- Used as the OAUTHBEARER credential for Kafka (see [kafka-partner-integration.md](kafka-partner-integration.md))
+- Used as the OAUTHBEARER credential for Kafka (see the partner guide's [Hosted at your premises](https://github.com/D-NAVIO-Project/d-navio-platform/wiki/Hosted-at-your-premises) page)
 - Verified locally by decoding and checking the signature against the JWKS endpoint
 
 ---

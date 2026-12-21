@@ -40,7 +40,7 @@ the cluster. Inside the cluster, Keycloak serves HTTP on `keycloak:8080`.
 
 The server certificate comes from the `dnavio-tls` Kubernetes Secret, generated
 per-namespace by `scripts/tls/generate-dev-cert.sh` (a **self-signed dev CA**,
-SAN = the node IP). Each environment (dev/integration/pilot) has its own CA. The
+SAN = the node IP). Each environment (dev, pilot) has its own CA. The
 script writes the CA cert to `./<namespace>-ca.crt` — distribute that file
 out-of-band to any client (curl, Kafka, a partner) that must validate the server;
 it is git-ignored and never committed. In-cluster clients continue to use plain

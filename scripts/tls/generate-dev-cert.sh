@@ -5,8 +5,8 @@
 # namespace.
 #
 # Each run generates a NEW CA and server certificate — nothing is reused across
-# namespaces. Run this once per namespace before deploying there; dev,
-# integration, and pilot each get their own independent dev CA.
+# namespaces. Run this once per namespace before deploying there; dev and
+# pilot each get their own independent dev CA. The namespace must exist.
 #
 # This is a self-signed dev CA — not suitable for production use.
 #
@@ -67,7 +67,7 @@ CA_OUT="./${NAMESPACE}-ca.crt"
 cp "$WORKDIR/ca.crt" "$CA_OUT"
 echo ""
 echo "Done. Server cert/key stored in Secret '${SECRET_NAME}' (namespace ${NAMESPACE})."
-echo "This CA is specific to '${NAMESPACE}' — dev/integration/pilot each have their own."
+echo "This CA is specific to '${NAMESPACE}' — dev and pilot each have their own."
 echo "CA certificate saved locally to ${CA_OUT}. Distribute this file (not the"
 echo "private key, which never leaves this script's temp workdir) to any client"
 echo "— including external partners — that needs to validate the server certificate"
