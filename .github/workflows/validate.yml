@@ -4,7 +4,29 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+# Helm and ShellCheck come with GitHub's ubuntu-24.04 machine, so no outside
+# action is needed for them.
 jobs:
+  security:
+    name: Security checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0        # a deleted secret can still be read in the history
+      - run: pip install --quiet pyyaml==6.0.3
+      - name: Leaked secrets
+        run: python3 scripts/ci/check_secrets.py
+      - name: Unsafe pipelines
+        if: always()
+        run: python3 scripts/ci/check_workflows.py
+      - name: The checks themselves work
+        if: always()
+        run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+
   validate-yaml:
     name: YAML syntax
     runs-on: ubuntu-latest
@@ -13,27 +35,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install --no-cache-dir pyyaml
+      - run: pip install --quiet pyyaml==6.0.3
       - run: python scripts/ci/validate-yaml.py
 
   shellcheck:
     name: Shell lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: ludeeus/action-shellcheck@2.0.0
-        with:
-          severity: error
-          scandir: ./scripts
+      - run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=error
 
   helm-lint:
     name: Helm lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with:
-          version: "v3.17.0"
       - name: Lint chart (dev values)
         run: helm lint ./helm/dnavio-platform -f helm/dnavio-platform/values-dev.yaml
       - name: Lint chart (pilot values)
@@ -46,16 +62,20 @@ jobs:
 
   kubeconform:
     name: Kubernetes schema
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
-        with:
-          version: "v3.17.0"
+      # The one outside program we use. The checksum makes sure it is exactly
+      # this version; change both together.
       - name: Install kubeconform
+        env:
+          VERSION: v0.8.0
+          SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
         run: |
-          curl -sL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz \
-            | tar -xz
+          curl -fsSL -o kubeconform.tar.gz \
+            "https://github.com/yannh/kubeconform/releases/download/${VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${SHA256}  kubeconform.tar.gz" | sha256sum --check
+          tar -xzf kubeconform.tar.gz kubeconform
           sudo mv kubeconform /usr/local/bin/
       - name: Validate rendered chart (dev)
         run: |
@@ -77,7 +97,7 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version 1.30.0 -
       - name: Reference partner chart passes the policy check and schema
         run: |
-          pip install --quiet pyyaml
+          pip install --quiet pyyaml==6.0.3
           helm template t42-infra ./helm/dnavio-component/examples/infra-chart > infra.yaml
           python3 scripts/partner-policy/check_partner_chart.py t42 dnavio-dev infra.yaml
           kubeconform -strict -summary -kubernetes-version 1.30.0 infra.yaml
@@ -130,3 +150,4 @@ jobs:
           test -f docs/operations/t42-integration.md
           test -f docs/operations/cluster-overview.md
           test -f docs/operations/web-interface.md
+          test -f docs/operations/security-checks.md

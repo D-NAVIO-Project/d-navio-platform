@@ -120,7 +120,8 @@ scripts/
   tls/               development certificates
   kafka/, keycloak/  operator helpers
   partner-policy/    checks a partner's own chart before it is deployed
-  ci/                YAML checks used by the validate pipeline
+  ci/                checks used by the pipelines: YAML, leaked secrets, unsafe
+                     pipelines
 ```
 
 ## Contributing

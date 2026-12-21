@@ -7,6 +7,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 defaults:
   run:
     shell: bash
@@ -14,7 +17,12 @@ defaults:
 jobs:
   deploy-dev:
     name: Deploy → dev
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    # Only after a push to main that passed Validate. Without the check on
+    # `event`, a pull request from a copy of this repository could start it too.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+          (github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.event == 'push') }}
     runs-on: [self-hosted, dnavio-vm]
     environment: dev
 
