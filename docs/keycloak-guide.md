@@ -148,7 +148,8 @@ but Keycloak may change its own page.
 
 People from partners get an account in the `d-navio` realm. It works on the login
 page only: it gives no access to the admin console, which has its own accounts in
-the `master` realm.
+the `master` realm, nor to Kafka, which accepts only components' tokens (see
+[operations/kafka-auth.md](operations/kafka-auth.md)).
 
 Names and email addresses are personal data. Keep the list on the VM, outside this
 repository:
@@ -221,6 +222,5 @@ Verifies the Keycloak pod is Running and the `d-navio` realm responds.
 ## Next Steps
 
 - Replace the temporary admin with a permanent admin account
-- Add a dedicated `kafka` audience mapper (tighter than the default `account`)
 - Per-partner clients and realm roles (authorization) — `feat/rbac-access-model`
 - Production CA-issued certificate + external database — `feat/secrets-management`

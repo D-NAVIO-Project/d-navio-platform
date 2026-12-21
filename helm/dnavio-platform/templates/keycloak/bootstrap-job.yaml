@@ -188,6 +188,39 @@ spec:
                 fi
               done
 
+              # Kafka accepts only tokens meant for it (audience "kafka"), and only
+              # the components' clients put that audience in their tokens, through
+              # the client scope "kafka". People who log in, and applications
+              # they log in to, get tokens without it. A client created by hand
+              # needs the scope added as a default client scope.
+              kafka_scope() {
+                local scopes
+                scopes=$("$KCADM" get client-scopes -r "${REALM}" --fields id,name \
+                           --format csv --noquotes 2>/dev/null)
+                lookup kafka <<< "${scopes}"
+              }
+              SCOPE=$(kafka_scope)
+              if [ -z "${SCOPE}" ]; then
+                echo "Creating client scope 'kafka'."
+                "$KCADM" create client-scopes -r "${REALM}" -f - <<'JSON'
+              {"name": "kafka", "protocol": "openid-connect",
+               "description": "Lets a component log in to Kafka",
+               "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
+               "protocolMappers": [{"name": "kafka-audience", "protocol": "openid-connect",
+                 "protocolMapper": "oidc-audience-mapper",
+                 "config": {"included.custom.audience": "kafka",
+                            "access.token.claim": "true", "id.token.claim": "false"}}]}
+              JSON
+                SCOPE=$(kafka_scope)
+              fi
+              CLIENT_IDS=$("$KCADM" get clients -r "${REALM}" -q max=1000 \
+                             --fields id,clientId --format csv --noquotes 2>/dev/null)
+              for c in "${CLIENT_ID}" ${CLIENTS}; do
+                echo "Kafka access for '${c}'."
+                "$KCADM" update "clients/$(lookup "$c" <<< "${CLIENT_IDS}")/default-client-scopes/${SCOPE}" \
+                  -r "${REALM}" -b '{}'
+              done
+
               # Roles for people (FR-AUTH-02), from keycloak.realmRoles.
               {{- range .Values.keycloak.realmRoles }}
               ensure_realm_role {{ .name | quote }} {{ .description | default "" | quote }}

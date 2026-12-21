@@ -100,11 +100,11 @@ spec:
               value: "http://keycloak:8080/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs"
             - name: KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER
               value: "{{ .Values.keycloak.publicUrl | default .Values.keycloak.hostname }}/realms/{{ .Values.keycloak.realm }}"
-            # Keycloak stamps aud=account by default; jose4j requires the expected
-            # audience to be declared when an aud claim is present. (A dedicated
-            # "kafka" audience mapper is a future authorization hardening step.)
+            # Only components' tokens carry this audience (client scope "kafka",
+            # added by the bootstrap Job). Tokens of people who log in do not, so
+            # an account on the login page gives no access to topics.
             - name: KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE
-              value: "account"
+              value: "kafka"
             - name: KAFKA_LISTENER_NAME_INTERNAL_OAUTHBEARER_SASL_SERVER_CALLBACK_HANDLER_CLASS
               value: "org.apache.kafka.common.security.oauthbearer.secured.OAuthBearerValidatorCallbackHandler"
             - name: KAFKA_LISTENER_NAME_EXTERNAL_OAUTHBEARER_SASL_SERVER_CALLBACK_HANDLER_CLASS
