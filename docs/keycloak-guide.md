@@ -144,6 +144,61 @@ back to Keycloak's login page, set `keycloak.loginTheme` to `""` and deploy. Aft
 a Keycloak upgrade, look at the login page once: the theme changes no templates,
 but Keycloak may change its own page.
 
+## Accounts for People
+
+Keycloak is the single sign-on (SSO) of D-NAVIO's web applications. People don't
+work in Keycloak: they open an application, it sends them to the sign-in page, and
+they come back signed in. The next application lets them in without asking again.
+
+For that they need an account in the `d-navio` realm. It gives no access to the admin console, which has its own accounts in
+the `master` realm, nor to Kafka, which accepts only components' tokens (see
+[operations/kafka-auth.md](operations/kafka-auth.md)).
+
+Names and email addresses are personal data. Keep the list on the VM, outside this
+repository:
+
+```bash
+nano ~/people.csv
+```
+
+```text
+email,first_name,last_name,organisation,roles
+jane.doe@example.org,Jane,Doe,mag,analyst
+```
+
+`organisation` is an alias from `keycloak.organizations` and `roles` come from
+`keycloak.realmRoles` in [values.yaml](../helm/dnavio-platform/values.yaml). Several
+roles are separated by `;`, and the field may be empty.
+
+Check the file first, then create the accounts:
+
+```bash
+python3 scripts/keycloak/create-users.py dnavio-dev ~/people.csv --dry-run
+```
+
+```bash
+python3 scripts/keycloak/create-users.py dnavio-dev ~/people.csv
+```
+
+The script prints a temporary password for each new person, once. Send it to them
+privately; they choose their own at the first login. Running the script again keeps
+existing passwords and only adds what is missing. Delete the file afterwards.
+
+- **Forgotten password or lost access:** admin console → `d-navio` realm → Users →
+  the person → Credentials → Reset password, with *Temporary* on. The platform
+  sends no email, so people cannot reset it themselves.
+- **Someone leaves:** same page, switch *Enabled* off, or delete the user.
+- **Too many wrong passwords** lock an account for a short while; it opens again by
+  itself.
+
+### Applications that use the sign-in
+
+Each application has an entry in `keycloak.loginClients`, with the addresses it
+runs on. The setup job creates it in Keycloak. It has no secret, because it runs in
+the browser, and no access to Kafka. See
+[operations/web-interface.md](operations/web-interface.md) for the D-NAVIO web
+interface.
+
 ## Getting a Token
 
 Using the helper script (requires the client secret; point `KEYCLOAK_CACERT` at
@@ -178,6 +233,5 @@ Verifies the Keycloak pod is Running and the `d-navio` realm responds.
 ## Next Steps
 
 - Replace the temporary admin with a permanent admin account
-- Add a dedicated `kafka` audience mapper (tighter than the default `account`)
 - Per-partner clients and realm roles (authorization) — `feat/rbac-access-model`
 - Production CA-issued certificate + external database — `feat/secrets-management`

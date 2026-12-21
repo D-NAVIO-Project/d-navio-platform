@@ -8,8 +8,8 @@ every client presents a Keycloak-issued OAuth token, which the broker validates
 against the `d-navio` realm.
 
 This is **authentication** (who you are), not yet **authorization** (what you may
-do). Topic-level ACLs are a planned follow-up; today any valid `d-navio` token is
-accepted on every topic.
+do). Topic-level ACLs are a planned follow-up; today any component's token is
+accepted on every topic without an access rule.
 
 ## Listener Model
 
@@ -39,7 +39,7 @@ listener a *client* can reach (`INTERNAL`, `EXTERNAL`) requires a token.
 Client (service / partner)
    │  1. client_credentials grant (clientId + secret)
    ▼
-Keycloak realm d-navio  ──►  returns JWT (iss = realm's public address, aud = account)
+Keycloak realm d-navio  ──►  returns JWT (iss = realm's public address, aud = kafka)
    │  2. SASL/OAUTHBEARER handshake presents the JWT
    ▼
 Kafka broker
@@ -52,11 +52,19 @@ The broker is configured with:
 
 - `KAFKA_SASL_OAUTHBEARER_JWKS_ENDPOINT_URL` → `http://keycloak:8080/realms/d-navio/protocol/openid-connect/certs` (in-cluster backchannel)
 - `KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER` → `https://platform.d-navio.eu/realms/d-navio` in dev, `https://147.102.6.143:32443/realms/d-navio` in pilot
-- `KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE` → `account` (Keycloak's default audience)
+- `KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE` → `kafka` (only components' tokens carry it)
 
 The expected issuer comes from `keycloak.publicUrl`, or from `keycloak.hostname`
 when that is not set, and must equal the `iss` Keycloak stamps. See
 [../keycloak-guide.md](../keycloak-guide.md#stable-issuer-important).
+
+**Only components can log in to Kafka.** The setup job gives the client scope
+`kafka` to every client in `keycloak.componentClients`, the baseline `svc-*`
+clients and `dnavio-api`; it puts the audience `kafka` in their tokens. Tokens of
+people who log in, or of applications they log in to, do not have it and are
+refused. For a client created by hand in the admin console, add the scope
+yourself: Clients → the client → Client scopes → Add client scope → `kafka` →
+Default.
 
 ## Client Configuration
 
@@ -88,13 +96,16 @@ ssl.truststore.location=/path/to/dnavio-dev-ca.crt
 sasl.mechanism=OAUTHBEARER
 sasl.login.callback.handler.class=org.apache.kafka.common.security.oauthbearer.secured.OAuthBearerLoginCallbackHandler
 sasl.oauthbearer.token.endpoint.url=https://147.102.6.143:30443/realms/d-navio/protocol/openid-connect/token
-sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required clientId="<client>" clientSecret="<secret>" ;
+sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required clientId="<client>" clientSecret="<secret>" ssl.truststore.type="PEM" ssl.truststore.location="/path/to/dnavio-dev-ca.crt" ;
 ```
 
 - `bootstrap.servers=147.102.6.143:30094`
 - their own client + secret (issued during onboarding)
 - `ssl.truststore.location` is the environment's dev CA file (distributed
   out-of-band); it lets the client validate the self-signed server certificate.
+  It is there twice because Java uses the one inside `sasl.jaas.config` for the
+  token address. Leave that one out if the token address has a public certificate
+  (`https://platform.d-navio.eu`).
 
 ## Secret Handling
 
@@ -134,7 +145,7 @@ kubectl exec -n dnavio-dev deploy/kafka -- \
 
 | Symptom (broker log) | Cause | Fix |
 |----------------------|-------|-----|
-| `Audience (aud) claim [account] present ... no expected audience` | expected audience not set | set `KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE` |
+| `Audience (aud) claim ... Expected kafka` | the token belongs to a person, or its client lacks the scope `kafka` | use a component's own client; for one created by hand, add the client scope `kafka` as Default |
 | `Invalid issuer` / `iss` mismatch | token issuer ≠ broker expected issuer | right after an issuer change: wait up to 5 minutes for new tokens. Otherwise the realm's Frontend URL was changed by hand: run Deploy again |
 | `invalid_token` on every connect | client has no/expired token, or wrong realm | check client secret, token endpoint, realm |
 | client hangs forever | wrong protocol for the listener | INTERNAL → `SASL_PLAINTEXT`; EXTERNAL → `SASL_SSL` + OAUTHBEARER |
@@ -145,4 +156,3 @@ kubectl exec -n dnavio-dev deploy/kafka -- \
 - Production CA-issued certificate (replacing the self-signed dev CA) — `feat/secrets-management`
 - TLS on the INTERNAL listener (currently trusted-network `SASL_PLAINTEXT`)
 - Topic-level ACLs / authorization — `feat/rbac-access-model`
-- Dedicated `kafka` token audience (tighter than `account`)

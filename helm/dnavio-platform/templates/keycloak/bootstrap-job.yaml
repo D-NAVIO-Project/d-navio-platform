@@ -188,6 +188,72 @@ spec:
                 fi
               done
 
+              # Kafka accepts only tokens meant for it (audience "kafka"), and only
+              # the components' clients put that audience in their tokens, through
+              # the client scope "kafka". People who log in, and applications
+              # they log in to, get tokens without it. A client created by hand
+              # needs the scope added as a default client scope.
+              kafka_scope() {
+                local scopes
+                scopes=$("$KCADM" get client-scopes -r "${REALM}" --fields id,name \
+                           --format csv --noquotes 2>/dev/null)
+                lookup kafka <<< "${scopes}"
+              }
+              SCOPE=$(kafka_scope)
+              if [ -z "${SCOPE}" ]; then
+                echo "Creating client scope 'kafka'."
+                "$KCADM" create client-scopes -r "${REALM}" -f - <<'JSON'
+              {"name": "kafka", "protocol": "openid-connect",
+               "description": "Lets a component log in to Kafka",
+               "attributes": {"include.in.token.scope": "false", "display.on.consent.screen": "false"},
+               "protocolMappers": [{"name": "kafka-audience", "protocol": "openid-connect",
+                 "protocolMapper": "oidc-audience-mapper",
+                 "config": {"included.custom.audience": "kafka",
+                            "access.token.claim": "true", "id.token.claim": "false"}}]}
+              JSON
+                SCOPE=$(kafka_scope)
+              fi
+              CLIENT_IDS=$("$KCADM" get clients -r "${REALM}" -q max=1000 \
+                             --fields id,clientId --format csv --noquotes 2>/dev/null)
+              for c in "${CLIENT_ID}" ${CLIENTS}; do
+                echo "Kafka access for '${c}'."
+                "$KCADM" update "clients/$(lookup "$c" <<< "${CLIENT_IDS}")/default-client-scopes/${SCOPE}" \
+                  -r "${REALM}" -b '{}'
+              done
+
+              {{- if .Values.keycloak.loginClients }}
+
+              # --- Applications where people sign in (keycloak.loginClients) ---
+              # They run in the browser, so they have no secret. Instead, a
+              # sign-in is only ever returned to the addresses listed for them,
+              # and must prove it started in the same browser (PKCE).
+              ensure_login_client() {
+                local cid="$1" body id
+                body="$(cat)"
+                id=$(lookup "${cid}" <<< "${CLIENT_IDS}")
+                if [ -z "${id}" ]; then
+                  echo "Creating login client '${cid}'."
+                  printf '%s' "${body}" | "$KCADM" create clients -r "${REALM}" -f -
+                else
+                  echo "Reconciling login client '${cid}' (${id})."
+                  printf '%s' "${body}" | "$KCADM" update "clients/${id}" -r "${REALM}" -f -
+                fi
+              }
+              {{- range .Values.keycloak.loginClients }}
+              {{- $origins := list }}
+              {{- $paths := list }}
+              {{- range .urls }}
+              {{- $origins = append $origins (trimSuffix "/" .) }}
+              {{- $paths = append $paths (printf "%s/*" (trimSuffix "/" .)) }}
+              {{- end }}
+              {{- $attributes := dict "pkce.code.challenge.method" "S256" "post.logout.redirect.uris" (join "##" $paths) }}
+              {{- $client := dict "clientId" .clientId "name" (.name | default .clientId) "description" (.description | default "") "enabled" true "protocol" "openid-connect" "publicClient" true "standardFlowEnabled" true "implicitFlowEnabled" false "directAccessGrantsEnabled" false "serviceAccountsEnabled" false "fullScopeAllowed" true "baseUrl" (first $origins) "redirectUris" $paths "webOrigins" $origins "attributes" $attributes }}
+              ensure_login_client {{ .clientId | quote }} <<'JSON'
+              {{ $client | toJson }}
+              JSON
+              {{- end }}
+              {{- end }}
+
               # Roles for people (FR-AUTH-02), from keycloak.realmRoles.
               {{- range .Values.keycloak.realmRoles }}
               ensure_realm_role {{ .name | quote }} {{ .description | default "" | quote }}
@@ -261,6 +327,13 @@ spec:
                 echo "WARNING: organisation setup did not complete — see the messages above."
               fi
               {{- end }}
+
+              # Protection for people's accounts, whose login page is public: a
+              # rule for new passwords, and a temporary lock after repeated wrong
+              # ones. Components log in with a client secret and are not affected.
+              "$KCADM" update "realms/${REALM}" \
+                -s bruteForceProtected=true \
+                -s {{ printf "passwordPolicy=%s" .Values.keycloak.passwordPolicy | quote }}
 
               # Look of the login page. Without a theme, name Keycloak's own:
               # it ignores an empty value and would keep the previous theme.

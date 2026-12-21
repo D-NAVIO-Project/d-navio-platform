@@ -8,6 +8,13 @@ kafka:
 # keycloak.hostname.
 keycloak:
   publicUrl: "https://platform.d-navio.eu"
+  loginClients:
+    - clientId: d-navio-web
+      name: D-NAVIO
+      description: "D-NAVIO web interface (repository d-navio-ui)"
+      urls:
+        - https://platform.d-navio.eu
+        - http://localhost:4200     # developers of the interface, on their own machine
 
 # The public proxy runs in dev only: it holds ports 80 and 443 of the shared node.
 proxyManager:

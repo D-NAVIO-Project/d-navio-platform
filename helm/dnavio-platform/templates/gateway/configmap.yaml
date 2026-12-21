@@ -8,41 +8,72 @@ metadata:
 data:
   # nginx: the platform's entry point for HTTPS traffic from outside the
   # cluster (Kafka has its own external port and does not pass through here).
-  # Today it fronts Keycloak only:
-  #   Anyone:               the platform realm (tokens, login pages) and the
-  #                         static files those pages load.
-  #   Allowed ranges only:  everything else — the admin console, the master
-  #                         realm, any other realm.
+  # It answers in two ways, depending on the address used:
+  #   By the node's address:  Keycloak. The platform realm is open to anyone;
+  #                           everything else (admin console, master realm)
+  #                           only to the allowed ranges.
+  #   By the public name:     the web interface, and the sign-in pages it needs.
+  #                           Never the admin console, from any address.
   # A route to a component that may be absent must resolve its address at
   # request time (resolver + variable in proxy_pass): with a fixed hostname,
   # nginx refuses to start when the name does not resolve. Keycloak is part of
   # this release, so its Service always exists.
+  {{- $keycloak := printf "https://keycloak.%s.svc.cluster.local:8443" .Release.Namespace }}
   default.conf: |
+    server_tokens off;
+    ssl_certificate     /etc/dnavio-tls/tls.crt;
+    ssl_certificate_key /etc/dnavio-tls/tls.key;
+
+    # Keycloak serves HTTPS with the same certificate, issued for the node's
+    # address rather than the Service name, so it is not verified here.
+    proxy_ssl_verify off;
+    proxy_set_header Host $http_host;
+    proxy_buffer_size 16k;
+    proxy_buffers 8 16k;
+
     server {
-      listen 9443 ssl;
-      server_tokens off;
-
-      ssl_certificate     /etc/dnavio-tls/tls.crt;
-      ssl_certificate_key /etc/dnavio-tls/tls.key;
-
-      # Keycloak serves HTTPS with the same certificate, issued for the node's
-      # address rather than the Service name, so it is not verified here.
-      proxy_ssl_verify off;
-      proxy_set_header Host $http_host;
-      proxy_buffer_size 16k;
-      proxy_buffers 8 16k;
+      listen 9443 ssl default_server;
 
       location /realms/{{ .Values.keycloak.realm }}/ {
-        proxy_pass https://keycloak.{{ .Release.Namespace }}.svc.cluster.local:8443;
+        proxy_pass {{ $keycloak }};
       }
       location /resources/ {
-        proxy_pass https://keycloak.{{ .Release.Namespace }}.svc.cluster.local:8443;
+        proxy_pass {{ $keycloak }};
       }
       location / {
         {{- range .Values.gateway.keycloak.adminAllowedCIDRs }}
         allow {{ . }};
         {{- end }}
         deny all;
-        proxy_pass https://keycloak.{{ .Release.Namespace }}.svc.cluster.local:8443;
+        proxy_pass {{ $keycloak }};
       }
     }
+    {{- if .Values.keycloak.publicUrl }}
+
+    server {
+      listen 9443 ssl;
+      server_name {{ (urlParse .Values.keycloak.publicUrl).hostname }};
+
+      location /realms/{{ .Values.keycloak.realm }}/ {
+        proxy_pass {{ $keycloak }};
+      }
+      location /resources/ {
+        proxy_pass {{ $keycloak }};
+      }
+      location /realms/ { return 403; }
+      location /admin/  { return 403; }
+
+      # The web interface. While it is not deployed, or not running, people get
+      # their account page instead of an error.
+      location / {
+        resolver kube-dns.kube-system.svc.cluster.local valid=10s ipv6=off;
+        set $web http://{{ .Values.gateway.webInterface.service }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.gateway.webInterface.port }};
+        proxy_pass $web;
+        proxy_connect_timeout 5s;
+        error_page 502 504 = @no_web_interface;
+      }
+      location @no_web_interface {
+        return 302 {{ .Values.keycloak.publicUrl }}/realms/{{ .Values.keycloak.realm }}/account;
+      }
+    }
+    {{- end }}

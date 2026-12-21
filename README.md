@@ -106,7 +106,7 @@ docs/
   install-docker.md  the local stack
   kafka-guide.md, keycloak-guide.md, sso-partner-integration.md
   operations/        CI, Kafka authentication, access model, T4.2 integration,
-                     cluster overview, proxy manager
+                     cluster overview, proxy manager, web interface
   design/            partner integration model
 helm/
   dnavio-platform/   the platform chart: Kafka, Keycloak, topics, identities,

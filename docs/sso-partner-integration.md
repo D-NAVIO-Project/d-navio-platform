@@ -111,7 +111,7 @@ async def callback(request: Request):
         f"{KEYCLOAK_BASE}/token",
         authorization_response=str(request.url),
     )
-    # token["access_token"] is now usable for D-NAVIO APIs / Kafka
+    # token["access_token"] is now usable for D-NAVIO APIs
     return {"access_token": token["access_token"]}
 ```
 
@@ -274,8 +274,11 @@ After a successful login, the partner application receives:
 
 The `access_token` is a signed JWT issued by D-NAVIO Keycloak. It can be:
 - Passed as `Authorization: Bearer <token>` to D-NAVIO REST APIs
-- Used as the OAUTHBEARER credential for Kafka (see the partner guide's [Hosted at your premises](https://github.com/D-NAVIO-Project/d-navio-platform/wiki/Hosted-at-your-premises) page)
 - Verified locally by decoding and checking the signature against the JWKS endpoint
+
+It does **not** work for Kafka, which accepts only components' tokens. If your
+application publishes or reads messages, it does so with its own component identity;
+see [Hosted at your premises](https://github.com/D-NAVIO-Project/d-navio-platform/wiki/Hosted-at-your-premises) in the partner guide.
 
 ---
 
