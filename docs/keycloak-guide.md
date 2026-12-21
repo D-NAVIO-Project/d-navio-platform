@@ -87,6 +87,40 @@ Connect to the VPN, open `https://147.102.6.143:30443` and log in with the admin
 trigger a browser warning — expected. The "temporary admin user" banner is also
 expected; creating a permanent admin account is a hardening follow-up.
 
+## Login Page
+
+The `d-navio` realm has its own login page, in
+[helm/dnavio-platform/files/keycloak-theme](../helm/dnavio-platform/files/keycloak-theme):
+
+| File (under `login/`) | What it sets |
+|---|---|
+| `resources/css/dnavio.css` | Colours and layout, light and dark. The colour variables are at the top |
+| `resources/img/logo.png`, `favicon.ico` | Logo and browser tab icon |
+| `messages/messages_en.properties` | Wording that differs from Keycloak's |
+| `theme.properties` | Builds on Keycloak's own theme, `keycloak.v2` |
+
+To change it, edit the files and merge. The new look shows about a minute after
+the deploy, without a Keycloak restart. A new file is picked up automatically,
+but adding or removing one restarts Keycloak.
+
+To try a change on your own machine first, start a local Keycloak with the theme:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+  -v "$PWD/helm/dnavio-platform/files/keycloak-theme:/opt/keycloak/themes/dnavio:ro" \
+  quay.io/keycloak/keycloak:26.1 start-dev
+```
+
+Open `http://localhost:8080/admin`, create a realm, choose `dnavio` under Realm
+settings → Themes → Login theme, and open
+`http://localhost:8080/realms/<realm>/account`. Edits show when you reload.
+
+The admin console and the account page after login keep Keycloak's own look. To go
+back to Keycloak's login page, set `keycloak.loginTheme` to `""` and deploy. After
+a Keycloak upgrade, look at the login page once: the theme changes no templates,
+but Keycloak may change its own page.
+
 ## Getting a Token
 
 Using the helper script (requires the client secret; point `KEYCLOAK_CACERT` at

@@ -17,3 +17,4 @@
 
 # Binaries — no line ending conversion.
 *.png binary
+*.ico binary

@@ -254,6 +254,14 @@ spec:
               fi
               {{- end }}
 
+              # Look of the login page. Without a theme, name Keycloak's own:
+              # it ignores an empty value and would keep the previous theme.
+              # Appearance only, so a failure does not fail the deployment.
+              "$KCADM" update "realms/${REALM}" \
+                -s {{ printf "displayName=%s" (.Values.keycloak.displayName | default .Values.keycloak.realm) | quote }} \
+                -s {{ printf "loginTheme=%s" (.Values.keycloak.loginTheme | default "keycloak.v2") | quote }} \
+                || echo "WARNING: could not set the login theme."
+
               echo "Keycloak realm bootstrap complete."
           {{- if .Values.keycloak.componentClients }}
           volumeMounts:
