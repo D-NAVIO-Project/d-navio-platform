@@ -39,7 +39,7 @@ jobs:
           path: platform
           sparse-checkout: scripts/ci
 
-      - run: pip install --quiet pyyaml
+      - run: pip install --quiet pyyaml==6.0.3
 
       - name: Leaked secrets
         run: python3 platform/scripts/ci/check_secrets.py -C component

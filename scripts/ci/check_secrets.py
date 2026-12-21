@@ -47,11 +47,19 @@ ADDRESS = re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s:/@\"'<>{}$]+:([^\s/@\"'<>{}$]{
 # password = "value", CLIENT_SECRET=value, --from-literal=token=value ...
 WORDS = r"(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credentials?)"
 SETTING = re.compile(
-    r"(?i)(?<![\w$])([\w.-]*" + WORDS + r"[\w.-]*)[\"']?\s*(?:=>|:=|[:=])\s*(?:\"([^\"\n]{8,200})\"|'([^'\n]{8,200})'|([^\s\"'`,;#(){}\[\]]{8,200})(?=\s*(?:[,;#]|$)))",
+    r"(?i)(?<![\w$])([\w.-]*" + WORDS + r"[\w.-]*)[\"']?\s*(?:=>|:=|[:=])\s*(?:\"([^\"\n]{8,200})\"|'([^'\n]{8,200})'|([^\s\"'`,;#(){}\[\]]{8,200})(?=[\s\"'`,;#]|$))",
     re.M)
+# Kubernetes style, on two lines: name: DB_PASSWORD / value: ...
+PAIR = re.compile(r"(?i)\bname:\s*[\"']?([\w.-]*" + WORDS + r"[\w.-]*)[\"']?\s*\n\s*value:\s*[\"']?([^\s\"'#]{8,200})")
+# Authorization: Bearer ... / Basic ..., and curl -u user:password.
+HEADER = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9+/=_.~-]{16,})")
+USER = re.compile(r"(?:^|\s)(?:-u|--user)[\s=]*[\"']?[^\s:\"'$<{]+:([^\s\"'$<>{}]{6,200})", re.M)
+# Files that hold secrets or people's data by their nature.
+FILES = re.compile(r"(?i)(?:^|/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[\w-]+)?|id_(?:rsa|dsa|ecdsa|ed25519)|kubeconfig(?:\.ya?ml)?|"
+                   r"people[\w-]*\.csv|[^/]+\.(?:key|p12|pfx|jks|keystore|ppk|kdbx))$")
 # Settings that name, locate or describe a secret rather than hold it.
 NOT_A_VALUE = re.compile(r"(?i)(name|names|url|uri|endpoint|path|file|dir|ref|id|type|policy|class|handler|header|alias|scope|length|size|lifespan|expiry|ttl|count|limit|field|format|prefix|label|hash|sha256)$")
-PLACEHOLDER = re.compile(r"(?i)^[<$%{\[(*]|\$\{|\$\(|\{\{|<[\w -]+>|\.\.\.|x{4,}|\*{3,}|placeholder|example|change-?me|dummy|replace|your[-_ ]|redacted|os\.environ|getenv|process\.env|secrets\.|local-test|^(?:test|fake|mock)|^pass(?:word)?$")
+PLACEHOLDER = re.compile(r"(?i)^[<$%{\[(*]|\$\{|\$\(|\{\{|<[\w -]+>|\.\.\.|x{4,}|\*{3,}|placeholder|(?<![a-z0-9])example(?![a-z0-9])|change-?me|dummy|replace|your[-_ ]|redacted|os\.environ|getenv|process\.env|secrets\.|local-test|^(?:test|fake|mock)|^pass(?:word)?$")
 
 
 def entropy(text):
@@ -59,7 +67,7 @@ def entropy(text):
     return -sum(n / len(text) * math.log2(n / len(text)) for n in counts)
 
 
-def looks_real(value):
+def looks_real(value, of_a_person=False):
     """Tell a password or key from a word, a path or a placeholder."""
     if PLACEHOLDER.search(value) or " " in value.strip():
         return False
@@ -68,6 +76,9 @@ def looks_real(value):
     if re.match(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)+(?:\(|$)", value):  # code: a.b.c
         return False
     kinds = sum(bool(re.search(p, value)) for p in (r"[a-z]", r"[A-Z]", r"[0-9]", r"[^A-Za-z0-9]"))
+    # People also choose passwords without a digit: CorrectHorseBattery, blue-Horse!
+    if of_a_person and len(value) >= 10 and re.search(r"[a-z]", value) and re.search(r"[A-Z]", value):
+        return True
     if not re.search(r"[0-9]", value) or not re.search(r"[A-Za-z]", value):
         return False
     # Words joined by dashes with a short number, e.g. t42-secrets, v1.2-dev.
@@ -92,8 +103,18 @@ def find(text):
         value, start = m.group(group), m.start(group)
         if any(a <= start < b or start <= a < m.end(group) for a, b in taken):
             continue
-        if not NOT_A_VALUE.search(m.group(1)) and looks_real(value):
+        person = re.search(r"(?i)pass(?:word|wd|phrase)|pwd", m.group(1)) is not None
+        if not NOT_A_VALUE.search(m.group(1)) and looks_real(value, person):
+            taken.append((start, m.end(group)))
             yield start, "value of '{}'".format(m.group(1)[-40:]), value
+    for pattern, group, label in ((PAIR, 2, "value of '{}'"), (HEADER, 2, "'{}' login"), (USER, 1, "password in a command")):
+        for m in pattern.finditer(text):
+            start, end = m.span(group)
+            if any(a <= start < b for a, b in taken):
+                continue
+            if not (pattern is PAIR and NOT_A_VALUE.search(m.group(1))) and looks_real(m.group(group), pattern is USER):
+                taken.append((start, end))
+                yield start, label.format(m.group(1)[-40:]), m.group(group)
 
 
 def fingerprint(value):
@@ -104,6 +125,8 @@ def masked(value):
     first = value.split("\n")[0]
     if first.startswith("-----BEGIN"):
         return first[:40]
+    if FILES.search(value):
+        return value
     return first[:4] + "…" + " ({} characters)".format(len(value))
 
 
@@ -118,7 +141,7 @@ class Repo:
         return r.stdout
 
     def files(self, everything):
-        """Yield (blob id, path, content) of every version of every text file."""
+        """Yield (blob id, path, content) of every version of every file; no content for a binary one."""
         if self.git("rev-parse", "--is-shallow-repository").strip() == b"true":
             sys.exit("Only part of the history is here. In a pipeline, check out with fetch-depth: 0.")
         revisions = ["--all"] if everything else ["HEAD"]
@@ -134,8 +157,9 @@ class Repo:
             _, kind, size = out[at:end].split()
             size, at = int(size), end + 1
             content, at = out[at:at + size], at + size + 1
-            if kind == b"blob" and size <= MAX_SIZE and b"\0" not in content[:8000]:
-                yield sha, path, content.decode("utf-8", "replace")
+            if kind == b"blob":
+                text = size <= MAX_SIZE and b"\0" not in content[:8000]
+                yield sha, path, content.decode("utf-8", "replace") if text else ""
 
     def commit_of(self, sha):
         return self.git("log", "--all", "--format=%h %cs", "--diff-filter=AM", "--find-object=" + sha).decode().split("\n")[-2:][0]
@@ -170,7 +194,10 @@ def scan(root, everything=False):
     count = 0
     for sha, path, text in repo.files(everything):
         count += 1
-        for position, what, value in find(text):
+        findings = list(find(text))
+        if FILES.search(path):
+            findings.append((0, "file that should not be in a repository", path))
+        for position, what, value in findings:
             mark = fingerprint(value)
             if mark in allow:
                 continue

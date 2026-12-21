@@ -48,7 +48,10 @@ class Shapes(unittest.TestCase):
     def test_settings_with_a_real_value(self):
         for line in ("password: " + RANDOM[:20], 'client_secret = "' + LETTERS + '"', "KEYCLOAK_ADMIN_PASSWORD=" + LETTERS[:16],
                      '"apiKey": "' + RANDOM + '"', "--from-literal=client-secret=" + LETTERS, "POSTGRES_PASSWORD: Summer" + "2026!",
-                     "postgres://user:" + "hunter2" + "@db:5432/x"):
+                     "postgres://user:" + "hunter2" + "@db:5432/x",
+                     "curl -d client_secret=" + LETTERS + " https://x", "- name: DB_PASSWORD\n  value: " + LETTERS,
+                     "Authorization: Bearer " + LETTERS, "curl -u admin:" + LETTERS[:14] + " https://x",
+                     "password: Correct" + "HorseBattery", "password: example" + LETTERS[:12]):
             with self.subTest(line.split(RANDOM[:8])[0][:30]):
                 self.assertEqual(len(found(line)), 1)
 
@@ -57,7 +60,8 @@ class Shapes(unittest.TestCase):
                      "adminPassword: placeholder", "secretName: dnavio-tls", "credentials/svc-dml-client-secret",
                      "DNAVIO_KAFKA_CLIENT_SECRET: credentials/svc-dml-client-secret", "KAFKA_TOKEN_URL: https://platform.d-navio.eu/token",
                      'password = os.environ["PASSWORD"]', "token = response.json()", "passwordPolicy: length(12) and notUsername",
-                     "secret: t42-secrets", "https://user:<password>@host/", "postgres://user:${PASSWORD}@db/x", "token: string"):
+                     "Authorization: Bearer <token>", "curl -u admin:$PASSWORD https://x", "- name: DB_PASSWORD\n  value: <password>",
+                     "- name: TOKEN_URL\n  value: http://keycloak:8080/token", "Basic authentication-is-not-used-here", "secret: t42-secrets", "https://user:<password>@host/", "postgres://user:${PASSWORD}@db/x", "token: string"):
             with self.subTest(line):
                 self.assertEqual(found(line), [])
 
@@ -98,6 +102,15 @@ class History(unittest.TestCase):
         self.assertIn("a:2", out)
         self.assertIn("::error file=a,line=2::", out)
         self.assertNotIn(self.secret[:12], out)
+
+    def test_files_that_should_not_be_there(self):
+        self.commit(**{"people.csv": "email\n", ".env": "A=1\n", ".env.example": "A=1\n", "notes.csv": "a\n"})
+        (self.root / "server.key").write_bytes(b"\0binary")
+        self.git("add", "-A")
+        self.git("commit", "-qm", "x")
+        out = self.run_check()[1]
+        for name, expected in (("people.csv", True), (".env", True), ("server.key", True), (".env.example", False), ("notes.csv", False)):
+            self.assertEqual(name + ":1\n" in out, expected, name)
 
     def test_deleted_secret_is_still_found(self):
         self.commit(a="key " + self.secret + "\n")
@@ -164,12 +177,18 @@ class Workflows(unittest.TestCase):
             "VM exposed": SAFE.replace("{push: {branches: [main]}}", "[push, pull_request]").replace("ubuntu-24.04", "[self-hosted, dnavio-vm]"),
             "loose trigger": SAFE.replace("{push: {branches: [main]}}", "pull_request_target"),
             "no permissions": SAFE.replace("permissions: {contents: read}", ""),
+            "no permissions ": SAFE.replace("{contents: read}", "write-all"),
+            "injected text ": SAFE.replace("- uses: actions/checkout@v4", "- {uses: actions/github-script@v7, with: {script: \"log('${{ github.event.issue.title }}')\"}}"),
+            "outside download ": SAFE.replace('echo "$TITLE"', "pip install --quiet pyyaml"),
+            "outside download  ": SAFE.replace('echo "$TITLE"', "npx some-tool"),
         }
         for kind, text in cases.items():
             with self.subTest(kind):
                 self.assertNotEqual(text, SAFE)
-                self.assertEqual(self.problems(text), [kind])
+                self.assertEqual(self.problems(text), [kind.strip()])
         self.assertEqual(self.problems(SAFE.replace("actions/checkout@v4", "someone/action@" + one_commit)), [])
+        for command in ("pip install pyyaml==6.0.3", "pip install -r requirements.txt", "npm ci", "npx tool@1.2.3"):
+            self.assertEqual(self.problems(SAFE.replace('echo "$TITLE"', command)), [], command)
         self.assertEqual(self.problems(SAFE.replace("{push: {branches: [main]}}", "{workflow_run: {workflows: [Validate]}}")), ["loose trigger"])
 
 

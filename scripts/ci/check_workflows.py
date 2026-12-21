@@ -10,13 +10,14 @@ more than a mistake in the code. Exits 1 if it finds:
   outside code      an action from another organisation that is not fixed to one
                     commit: whoever controls it could change what our pipeline
                     runs. Actions by GitHub itself are accepted.
-  outside download  a program fetched and used without comparing its checksum
+  outside download  a program fetched and used without comparing its checksum, or a
+                    package installed without saying which version
   injected text     text that anyone can write (a pull request title, a branch
                     name, an input) placed directly in a command
   VM exposed        a job on our own machine that a pull request can start
   loose trigger     pull_request_target, or a follow-up workflow that does not
                     make sure it follows a push
-  no permissions    the default access rights of the pipeline's token
+  no permissions    the default access rights of the pipeline's token, or all of them
 """
 import argparse
 import os
@@ -31,6 +32,7 @@ OURS = "d-navio-project"
 # Written by whoever opens an issue or pull request, or pushes a branch.
 ANYONE = re.compile(r"\$\{\{[^}]*\b(github\.head_ref|github\.ref_name|github\.event\.(?:issue|pull_request|comment|review|discussion|head_commit|commits|workflow_run\.head_)[^}]*|inputs\.[\w-]+|github\.event\.inputs\.[\w-]+)[^}]*\}\}")
 DOWNLOAD = re.compile(r"\b(?:curl|wget)\b[^\n]*(?:\\\n[^\n]*)*")
+PACKAGE = re.compile(r"\b(?:pip3?\s+install|pipx\s+(?:run|install)|npx|npm\s+(?:install|i)\s+(?:-g|--global))\s+(?:(?!-r\b|-e\b|--req|--edit)-{1,2}[\w-]+\s+)*([@\w][\w./@=<>~-]*)")
 USED = re.compile(r"\|\s*(?:sudo\s+)?(?:tar|sh|bash|python3?|gunzip|install)\b|releases/|\.(?:tar\.gz|tgz|zip|deb|sh)\b")
 
 
@@ -73,8 +75,14 @@ def check(path, text):
                             "already on GitHub's machines, or fix it to a full commit id".format(use))
         for step in steps_of(job):
             run = step.get("run")
+            if str(step.get("uses", "")).startswith("actions/github-script@"):
+                run = (step.get("with") or {}).get("script")  # also a command
             if not isinstance(run, str):
                 continue
+            for m in PACKAGE.finditer(run):
+                name = m.group(1)
+                if "==" not in name and "@" not in name[1:]:
+                    report(m.group(0), "outside download: say which version of '{}' to install".format(name))
             for m in ANYONE.finditer(run):
                 report(m.group(0), "injected text: '{}' is placed directly in a command. Pass it through "
                                    "'env' and use the variable".format(m.group(1)))
@@ -89,6 +97,8 @@ def check(path, text):
     if "permissions" not in data and open_jobs:
         report("jobs:", "no permissions: {} job(s) get the default access rights. Add this at the top of the file: "
                         "permissions: {{ contents: read }}".format(len(open_jobs)))
+    if "write-all" in [data.get("permissions")] + [j.get("permissions") for j in jobs.values()]:
+        report("write-all", "no permissions: write-all gives the pipeline every right. List only what it needs")
     if "pull_request_target" in triggers:
         report("pull_request_target", "loose trigger: pull_request_target gives strangers' pull requests our secrets")
     if "workflow_run" in triggers and not re.search(r"workflow_run\.event\s*==\s*'push'", text):

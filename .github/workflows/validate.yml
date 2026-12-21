@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0        # a deleted secret can still be read in the history
-      - run: pip install --quiet pyyaml
+      - run: pip install --quiet pyyaml==6.0.3
       - name: Leaked secrets
         run: python3 scripts/ci/check_secrets.py
       - name: Unsafe pipelines
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install --no-cache-dir pyyaml
+      - run: pip install --quiet pyyaml==6.0.3
       - run: python scripts/ci/validate-yaml.py
 
   shellcheck:
@@ -97,7 +97,7 @@ jobs:
             | kubeconform -strict -summary -kubernetes-version 1.30.0 -
       - name: Reference partner chart passes the policy check and schema
         run: |
-          pip install --quiet pyyaml
+          pip install --quiet pyyaml==6.0.3
           helm template t42-infra ./helm/dnavio-component/examples/infra-chart > infra.yaml
           python3 scripts/partner-policy/check_partner_chart.py t42 dnavio-dev infra.yaml
           kubeconform -strict -summary -kubernetes-version 1.30.0 infra.yaml
