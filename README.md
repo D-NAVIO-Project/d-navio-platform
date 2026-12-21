@@ -17,6 +17,9 @@ the tooling partners use to deploy their components on it.
 - **Kafka** (KRaft, single node): the message broker. Components publish and
   read on agreed topics, and log in with a Keycloak token (OAUTHBEARER).
 - **Keycloak**: identities for components and people, organisations and roles.
+- **Nginx Proxy Manager**: the public web entry point, on the VM's ports 80 and
+  443. It serves `platform.d-navio.eu` and runs in dev only; see
+  [docs/operations/proxy-manager.md](docs/operations/proxy-manager.md).
 - **A deployment path for partners**: a component chart and shared build and
   deploy pipelines, so partners deploy from their own repository.
 
@@ -73,6 +76,9 @@ refusals), run on the VM:
 scripts/demo/wp4-platform-demo.sh dnavio-dev
 ```
 
+For the health of the whole cluster (pods, restarts, storage, Kafka, memory),
+see [docs/operations/cluster-overview.md](docs/operations/cluster-overview.md).
+
 ## Trying it locally
 
 A Docker Compose file starts Kafka and Keycloak on your machine:
@@ -99,14 +105,17 @@ docs/
   install-k8s.md     setting up a cluster and the deploy pipeline
   install-docker.md  the local stack
   kafka-guide.md, keycloak-guide.md, sso-partner-integration.md
-  operations/        CI, Kafka authentication, access model, T4.2 integration
+  operations/        CI, Kafka authentication, access model, T4.2 integration,
+                     cluster overview, proxy manager
   design/            partner integration model
 helm/
-  dnavio-platform/   the platform chart: Kafka, Keycloak, topics, identities
+  dnavio-platform/   the platform chart: Kafka, Keycloak, topics, identities,
+                     gateway, proxy manager
   dnavio-component/  the chart partners deploy their components with
 infra/               storage provisioner for a fresh single-node cluster
 scripts/
   demo/              end-to-end platform demo
+  operations/        cluster and Kafka health overview
   tests/             T4.2 integration smoke test
   tls/               development certificates
   kafka/, keycloak/  operator helpers
