@@ -262,6 +262,13 @@ spec:
               fi
               {{- end }}
 
+              # Protection for people's accounts, whose login page is public: a
+              # rule for new passwords, and a temporary lock after repeated wrong
+              # ones. Components log in with a client secret and are not affected.
+              "$KCADM" update "realms/${REALM}" \
+                -s bruteForceProtected=true \
+                -s {{ printf "passwordPolicy=%s" .Values.keycloak.passwordPolicy | quote }}
+
               # Look of the login page. Without a theme, name Keycloak's own:
               # it ignores an empty value and would keep the previous theme.
               # Appearance only, so a failure does not fail the deployment.

@@ -134,6 +134,9 @@ keycloak:
   # for Keycloak's own page.
   displayName: D-NAVIO
   loginTheme: dnavio
+  # Rule for the passwords people choose (Keycloak password policy). Accounts
+  # are created with scripts/keycloak/create-users.py, never listed here.
+  passwordPolicy: "length(12) and notUsername and notEmail"
   # Identities and realm roles are provisioned by the bootstrap Job following
   # docs/operations/rbac-access-model.md: per-component service accounts
   # (svc-dml, svc-frs, svc-dynamo, svc-admin) and human realm roles (operator,

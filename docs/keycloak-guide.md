@@ -144,6 +144,49 @@ back to Keycloak's login page, set `keycloak.loginTheme` to `""` and deploy. Aft
 a Keycloak upgrade, look at the login page once: the theme changes no templates,
 but Keycloak may change its own page.
 
+## Accounts for People
+
+People from partners get an account in the `d-navio` realm. It works on the login
+page only: it gives no access to the admin console, which has its own accounts in
+the `master` realm.
+
+Names and email addresses are personal data. Keep the list on the VM, outside this
+repository:
+
+```bash
+nano ~/people.csv
+```
+
+```text
+email,first_name,last_name,organisation,roles
+jane.doe@example.org,Jane,Doe,mag,analyst
+```
+
+`organisation` is an alias from `keycloak.organizations` and `roles` come from
+`keycloak.realmRoles` in [values.yaml](../helm/dnavio-platform/values.yaml). Several
+roles are separated by `;`, and the field may be empty.
+
+Check the file first, then create the accounts:
+
+```bash
+python3 scripts/keycloak/create-users.py dnavio-dev ~/people.csv --dry-run
+```
+
+```bash
+python3 scripts/keycloak/create-users.py dnavio-dev ~/people.csv
+```
+
+The script prints a temporary password for each new person, once. Send it to them
+privately; they choose their own at the first login. Running the script again keeps
+existing passwords and only adds what is missing. Delete the file afterwards.
+
+- **Forgotten password or lost access:** admin console → `d-navio` realm → Users →
+  the person → Credentials → Reset password, with *Temporary* on. The platform
+  sends no email, so people cannot reset it themselves.
+- **Someone leaves:** same page, switch *Enabled* off, or delete the user.
+- **Too many wrong passwords** lock an account for a short while; it opens again by
+  itself.
+
 ## Getting a Token
 
 Using the helper script (requires the client secret; point `KEYCLOAK_CACERT` at
