@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: keycloak-theme
+  labels:
+    {{- include "dnavio-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: keycloak
+# The D-NAVIO login theme: every file under files/keycloak-theme. Keys cannot
+# contain "/", so it becomes "."; the Keycloak Deployment maps them back.
+binaryData:
+  {{- range $path, $_ := .Files.Glob "files/keycloak-theme/**" }}
+  {{ $path | trimPrefix "files/keycloak-theme/" | replace "/" "." }}: {{ $.Files.Get $path | b64enc }}
+  {{- end }}

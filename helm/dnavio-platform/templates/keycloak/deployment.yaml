@@ -74,6 +74,11 @@ spec:
             - name: dnavio-tls
               mountPath: /etc/dnavio-tls
               readOnly: true
+            # Login page. start-dev does not cache themes, so an edited theme
+            # shows about a minute after the deploy, without a restart.
+            - name: theme
+              mountPath: /opt/keycloak/themes/dnavio
+              readOnly: true
       volumes:
         - name: keycloak-data
           persistentVolumeClaim:
@@ -81,3 +86,12 @@ spec:
         - name: dnavio-tls
           secret:
             secretName: {{ .Values.tls.secretName }}
+        - name: theme
+          configMap:
+            name: keycloak-theme
+            items:
+              {{- range $path, $_ := .Files.Glob "files/keycloak-theme/**" }}
+              {{- $file := $path | trimPrefix "files/keycloak-theme/" }}
+              - key: {{ $file | replace "/" "." }}
+                path: {{ $file }}
+              {{- end }}

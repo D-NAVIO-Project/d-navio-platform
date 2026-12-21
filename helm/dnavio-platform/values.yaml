@@ -129,6 +129,11 @@ keycloak:
   # Persist the H2 database so the realm + clients survive pod restarts.
   storage:
     size: 1Gi
+  # Login page of the platform realm: the name shown to users, and the theme
+  # (files/keycloak-theme, see docs/keycloak-guide.md). Set loginTheme to ""
+  # for Keycloak's own page.
+  displayName: D-NAVIO
+  loginTheme: dnavio
   # Identities and realm roles are provisioned by the bootstrap Job following
   # docs/operations/rbac-access-model.md: per-component service accounts
   # (svc-dml, svc-frs, svc-dynamo, svc-admin) and human realm roles (operator,

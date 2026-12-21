@@ -1,0 +1,104 @@
+/* D-NAVIO login theme, on top of Keycloak's "keycloak.v2" (PatternFly 5).
+   Look based on the EPU-NTUA Keycloak starter kit; colours from the logo.
+   Light or dark follows the browser: Keycloak adds .pf-v5-theme-dark. */
+
+:root {
+  --dn-navy: #0F0F35;
+  --dn-blue: #08ADFF;
+
+  --dn-page: linear-gradient(180deg, #DCEFFB 0%, #F4F9FD 55%);
+  --dn-card: #FFFFFF;
+  --dn-border: #D5E2EC;
+  --dn-title: var(--dn-navy);
+  --dn-button: var(--dn-navy);
+  --dn-button-hover: #2A2A63;
+  --dn-button-text: #FFFFFF;
+  --dn-link: #0A6AA8;
+  --dn-shadow: 0 12px 32px rgba(15, 15, 53, 0.12);
+}
+:root.pf-v5-theme-dark {
+  --dn-page: linear-gradient(180deg, #14143F 0%, #0A0A24 55%);
+  --dn-card: #17173F;
+  --dn-field: #25254F;
+  --dn-border: #34346B;
+  --dn-title: #F2F6FA;
+  --dn-button: var(--dn-blue);
+  --dn-button-hover: #5CC9FF;
+  --dn-button-text: var(--dn-navy);
+  --dn-link: #6CCBFF;
+  --dn-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+/* PatternFly's own variables, so every page and state follows */
+:root, :root.pf-v5-theme-dark {
+  --pf-v5-global--primary-color--100: var(--dn-button);
+  --pf-v5-global--primary-color--200: var(--dn-button-hover);
+  --pf-v5-global--active-color--100: var(--dn-blue);
+  --pf-v5-global--link--Color: var(--dn-link);
+  --pf-v5-global--link--Color--hover: var(--dn-link);
+}
+
+/* Page */
+.login-pf body {
+  background: var(--dn-page) fixed;
+  min-height: 100%;
+}
+.pf-v5-c-login__container { grid-template-columns: minmax(0, 28rem); }
+
+/* Header: the logo in place of the realm name, which stays readable to
+   screen readers. The logo is drawn for light backgrounds, so in dark mode it
+   sits on a white tile. */
+#kc-header { margin-bottom: 28px; }
+#kc-header-wrapper {
+  box-sizing: content-box;
+  width: 210px;
+  height: 142px;
+  margin: 0 auto;
+  background: url("../img/logo.png") center / contain no-repeat content-box border-box;
+  text-indent: -9999px;
+  overflow: hidden;
+}
+.pf-v5-theme-dark #kc-header-wrapper {
+  padding: 14px 22px;
+  background-color: #FFFFFF;
+  border-radius: 16px;
+}
+
+/* Card */
+.pf-v5-c-login__main {
+  background: var(--dn-card);
+  border: 1px solid var(--dn-border);
+  border-radius: 16px;
+  box-shadow: var(--dn-shadow);
+}
+#kc-page-title {
+  color: var(--dn-title);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+/* Fields and buttons */
+.pf-v5-c-button:not(.pf-m-control),
+.pf-v5-c-button:not(.pf-m-control)::after { border-radius: 8px; }
+.pf-v5-c-button.pf-m-primary {
+  background-color: var(--dn-button);
+  color: var(--dn-button-text);
+  font-weight: 600;
+}
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:active { background-color: var(--dn-button-hover); }
+.pf-v5-theme-dark .pf-v5-c-form-control,
+.pf-v5-theme-dark .pf-v5-c-button.pf-m-control { background-color: var(--dn-field); }
+.pf-v5-c-button.pf-m-primary:focus-visible,
+.pf-v5-c-login__main a:focus-visible {
+  outline: 3px solid var(--dn-blue);
+  outline-offset: 2px;
+}
+.pf-v5-c-login__main a { text-underline-offset: 3px; }
+#kc-info { margin-top: 1rem; }
+
+/* Phones */
+@media (max-width: 575px) {
+  .pf-v5-c-login__container { padding-inline: 12px; }
+  #kc-header-wrapper { width: 160px; height: 108px; }
+}
