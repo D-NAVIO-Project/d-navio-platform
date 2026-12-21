@@ -1,0 +1,49 @@
+name: Check component
+
+# Reusable workflow, called from a partner repository:
+#
+#   uses: D-NAVIO-Project/d-navio-platform/.github/workflows/check-component.yml@main
+#
+# Runs our own security checks on the CALLER's repository: leaked secrets, history
+# included, and unsafe settings in its pipelines. On a GitHub machine, never on the
+# platform VM. See docs/operations/security-checks.md.
+
+on:
+  workflow_call:
+    inputs:
+      platform-ref:
+        description: Ref of d-navio-platform to take the checks from. Keep in step with the @ref used to call this workflow.
+        type: string
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Security checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out partner repository
+        uses: actions/checkout@v4
+        with:
+          path: component
+          fetch-depth: 0        # a deleted secret can still be read in the history
+
+      - name: Check out the checks
+        uses: actions/checkout@v4
+        with:
+          repository: D-NAVIO-Project/d-navio-platform
+          ref: ${{ inputs.platform-ref }}
+          path: platform
+          sparse-checkout: scripts/ci
+
+      - run: pip install --quiet pyyaml
+
+      - name: Leaked secrets
+        run: python3 platform/scripts/ci/check_secrets.py -C component
+
+      - name: Unsafe pipelines
+        if: always()
+        run: python3 platform/scripts/ci/check_workflows.py -C component
