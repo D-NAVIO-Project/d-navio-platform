@@ -260,6 +260,15 @@ keycloak:
       clientId: dnavio-api
       secret: ""
 
+# Nightly backup of what cannot be rebuilt from this repository: Keycloak, the
+# Secrets, and Nginx Proxy Manager where it runs. See docs/operations/backup.md.
+backup:
+  enabled: true
+  schedule: "30 1 * * *"      # UTC
+  keep: 14                     # how many to keep
+  storage:
+    size: 1Gi
+
 # Nginx Proxy Manager: public reverse proxy on the node's ports 80 and 443
 # (templates/proxy-manager). Proxy hosts and certificates are managed in its UI.
 # Only one release per node can hold these ports, and dev and pilot share the

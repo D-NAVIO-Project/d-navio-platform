@@ -129,6 +129,7 @@ To remove only the platform from one environment:
 helm uninstall dnavio-platform -n dnavio-dev
 ```
 
-This also deletes Kafka's and Keycloak's stored data. The component
-credentials (`dnavio-component-credentials`) are kept, so components keep their
-secrets when the platform is installed again.
+This also deletes Kafka's stored data. Keycloak's data and the backups
+([operations/backup.md](operations/backup.md)) are kept. So are the component
+credentials (`dnavio-component-credentials`): components keep their secrets when the
+platform is installed again.

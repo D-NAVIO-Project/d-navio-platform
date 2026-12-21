@@ -99,7 +99,8 @@ and port 80 to stay reachable from the internet.
 | `proxy-manager-data` | `/data` | Database, keys, generated Nginx config, logs |
 | `proxy-manager-letsencrypt` | `/etc/letsencrypt` | Let's Encrypt certificates and keys |
 
-- Back up both volumes. With `local-path`, their folders are under
+- Both volumes are in the nightly backup, without the logs; see
+  [backup.md](backup.md). With `local-path`, their folders are under
   `/opt/local-path-provisioner/` on the VM.
 - Backups contain private keys, so keep them private and out of Git.
 - The claims are kept on `helm uninstall`. Deleting them or the namespace may
