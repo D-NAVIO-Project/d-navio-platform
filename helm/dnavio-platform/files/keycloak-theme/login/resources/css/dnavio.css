@@ -6,8 +6,9 @@
   --dn-navy: #0F0F35;
   --dn-blue: #08ADFF;
 
-  --dn-page: linear-gradient(180deg, #DCEFFB 0%, #F4F9FD 55%);
-  --dn-card: #FFFFFF;
+  /* The photo shows through a light wash, as on d-navio.eu */
+  --dn-page-wash: linear-gradient(180deg, rgba(244, 249, 253, 0.72) 0%, rgba(220, 239, 251, 0.82) 100%);
+  --dn-card: rgba(255, 255, 255, 0.92);
   --dn-border: #D5E2EC;
   --dn-title: var(--dn-navy);
   --dn-button: var(--dn-navy);
@@ -17,8 +18,8 @@
   --dn-shadow: 0 12px 32px rgba(15, 15, 53, 0.12);
 }
 :root.pf-v5-theme-dark {
-  --dn-page: linear-gradient(180deg, #14143F 0%, #0A0A24 55%);
-  --dn-card: #17173F;
+  --dn-page-wash: linear-gradient(180deg, rgba(20, 20, 63, 0.78) 0%, rgba(10, 10, 36, 0.88) 100%);
+  --dn-card: rgba(23, 23, 63, 0.92);
   --dn-field: #25254F;
   --dn-border: #34346B;
   --dn-title: #F2F6FA;
@@ -38,10 +39,13 @@
   --pf-v5-global--link--Color--hover: var(--dn-link);
 }
 
-/* Page */
+/* Page: the ship photo under a wash, so the form stays easy to read */
 .login-pf body {
-  background: var(--dn-page) fixed;
-  min-height: 100%;
+  background:
+    var(--dn-page-wash),
+    url("../img/background.jpg") center / cover no-repeat #0F0F35;
+  background-attachment: fixed;
+  min-height: 100vh;
 }
 .pf-v5-c-login__container { grid-template-columns: minmax(0, 28rem); }
 
@@ -70,6 +74,8 @@
   border: 1px solid var(--dn-border);
   border-radius: 16px;
   box-shadow: var(--dn-shadow);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 #kc-page-title {
   color: var(--dn-title);
@@ -99,6 +105,7 @@
 
 /* Phones */
 @media (max-width: 575px) {
+  .login-pf body { background-attachment: scroll; }  /* "fixed" misbehaves on phones */
   .pf-v5-c-login__container { padding-inline: 12px; }
   #kc-header-wrapper { width: 160px; height: 108px; }
 }
