@@ -15,19 +15,13 @@ browser ──► Nginx Proxy Manager ──► gateway ──┬─ /realms/d-n
             platform.d-navio.eu               └─ everything else ────────────────► ui-web (the web interface)
 ```
 
-Both share one address on purpose: the interface checks in the background whether
-someone is already signed in, and browsers block that check between different
-sites.
-
 | The platform provides | Where |
 |---|---|
 | The login client `d-navio-web`: no secret, PKCE required, only for `https://platform.d-navio.eu` and `http://localhost:4200` | `keycloak.loginClients` in [values-dev.yaml](../../helm/dnavio-platform/values-dev.yaml) |
 | The route to the Service `ui-web`, port 8080 | `gateway.webInterface` in [values.yaml](../../helm/dnavio-platform/values.yaml) |
 | Accounts for people | [keycloak-guide.md](../keycloak-guide.md#accounts-for-people) |
 
-The paths `/realms/`, `/resources/` and `/admin/` belong to Keycloak. The interface
-cannot have pages there. While the interface is not running, people get their
-account page instead.
+The paths `/realms/`, `/resources/` and `/admin/` belong to Keycloak.
 
 This is set up in **dev** only. Pilot has no public name yet.
 
@@ -75,9 +69,6 @@ server {
 ```
 
 ### 3. `deploy/Dockerfile`
-
-Only packs the files. The application itself is built in the pipeline, on a GitHub
-machine: an Angular build needs more memory than the platform VM can spare.
 
 ```dockerfile
 FROM nginxinc/nginx-unprivileged:1.27-alpine
@@ -169,8 +160,6 @@ After sign-in, the token contains:
 | Roles (`operator`, `analyst`, …) | `realm_access.roles` |
 | Organisation and the vessels it may see | `organization`, if the application asks for the scope `organization` |
 
-Hiding something in the browser does not protect it. Whatever serves the data must
-check the token and these values itself.
 
 ## When it gets a backend
 
