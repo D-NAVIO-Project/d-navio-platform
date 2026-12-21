@@ -76,8 +76,10 @@ location = / {
 **Forward to `gateway`, never to `keycloak`.** The gateway keeps the admin console
 and the `master` realm closed to the public. Pointing at Keycloak would skip it.
 
-Keycloak still uses `keycloak.hostname` as its address, so browser logins move
-from this domain to that address.
+Users of the `d-navio` realm log in on this domain (`keycloak.publicUrl`), so
+browser logins in dev need NPM running. Tokens for components do not pass through
+it, and the admin console stays on `keycloak.hostname`; see
+[keycloak-guide.md](../keycloak-guide.md#stable-issuer-important).
 
 ## HTTPS with Let's Encrypt
 

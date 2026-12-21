@@ -114,14 +114,18 @@ keycloak:
   adminUsername: admin
   # Set via --set keycloak.adminPassword=... in CI. Never commit a real value here.
   adminPassword: ""
-  # Pinned frontend URL. Keycloak stamps this as the `iss` claim on EVERY token,
-  # regardless of how it was requested (in-cluster, port-forward, or partner).
-  # Kafka validates tokens against "<hostname>/realms/<realm>" — the SAME value,
-  # so issuer + expected-issuer never drift. Must be reachable by external
-  # partners; HTTPS so partner credentials are not sent in cleartext.
-  # Reached from outside through the gateway, so its port is
-  # gateway.httpsNodePort; keep the two in step.
+  # Keycloak's own address: the admin console and the master realm always use
+  # it. Tokens can be requested here too. Reached from outside through the
+  # gateway, so its port is gateway.httpsNodePort; keep the two in step.
   hostname: "https://147.102.6.143:30443"
+  # Public address of the platform realm (its "Frontend URL"), without a
+  # trailing slash. Users log in here, and Keycloak stamps
+  # "<publicUrl>/realms/<realm>" as the `iss` claim on EVERY token of the
+  # realm, regardless of how it was requested (in-cluster, hostname, or here).
+  # Kafka expects the same value, so issuer and expected issuer never drift.
+  # Empty = use hostname. Changing it changes the issuer: see
+  # docs/keycloak-guide.md.
+  publicUrl: ""
   # Persist the H2 database so the realm + clients survive pod restarts.
   storage:
     size: 1Gi

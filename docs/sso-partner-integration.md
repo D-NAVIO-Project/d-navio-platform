@@ -26,7 +26,7 @@ Both scenarios result in the same outcome: users get a JWT token issued by D-NAV
 
 > The discovery endpoint returns all URLs above automatically. Most OIDC libraries only need the base URL + realm name.
 >
-> **TLS note:** the platform currently uses a D-NAVIO-issued CA. Your application must trust the `ca.crt` provided during onboarding when connecting to these endpoints (e.g. `verify="ca.crt"` in Python, a PEM truststore in Java, or `NODE_EXTRA_CA_CERTS` for Node.js).
+> **TLS note:** if you received a `ca.crt` for this Keycloak address, your application must trust it when connecting to these endpoints (e.g. `verify="ca.crt"` in Python, a PEM truststore in Java, or `NODE_EXTRA_CA_CERTS` for Node.js). An address with a publicly trusted certificate needs nothing extra.
 
 ---
 

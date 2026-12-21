@@ -66,6 +66,14 @@ spec:
                 "$KCADM" create realms -s realm="${REALM}" -s enabled=true
               fi
 
+              # The realm's public address (keycloak.publicUrl), which is also
+              # the issuer of its tokens; empty falls back to KC_HOSTNAME. Kafka
+              # already expects this issuer, so do it before anything that may
+              # fail: until then the broker refuses every token.
+              PUBLIC_URL={{ .Values.keycloak.publicUrl | default "" | quote }}
+              echo "Setting the realm's public address to '${PUBLIC_URL:-keycloak.hostname}'."
+              "$KCADM" update "realms/${REALM}" -s "attributes.frontendUrl=${PUBLIC_URL}"
+
               # Ensure the confidential service-account client exists with a
               # deterministic secret (create, or reconcile if already present).
               CID=$("$KCADM" get clients -r "${REALM}" -q clientId="${CLIENT_ID}" \

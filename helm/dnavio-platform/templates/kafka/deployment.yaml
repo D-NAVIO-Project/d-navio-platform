@@ -92,13 +92,14 @@ spec:
             - name: KAFKA_INTER_BROKER_LISTENER_NAME
               value: "BROKER"
             # OAUTHBEARER (OIDC): validate every client token against Keycloak.
-            # JWKS is fetched in-cluster; the issuer must match the pinned hostname.
+            # JWKS is fetched in-cluster; the issuer must match the one Keycloak
+            # stamps (keycloak.publicUrl, or keycloak.hostname without it).
             - name: KAFKA_SASL_ENABLED_MECHANISMS
               value: "OAUTHBEARER"
             - name: KAFKA_SASL_OAUTHBEARER_JWKS_ENDPOINT_URL
               value: "http://keycloak:8080/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/certs"
             - name: KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER
-              value: "{{ .Values.keycloak.hostname }}/realms/{{ .Values.keycloak.realm }}"
+              value: "{{ .Values.keycloak.publicUrl | default .Values.keycloak.hostname }}/realms/{{ .Values.keycloak.realm }}"
             # Keycloak stamps aud=account by default; jose4j requires the expected
             # audience to be declared when an aud claim is present. (A dedicated
             # "kafka" audience mapper is a future authorization hardening step.)

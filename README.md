@@ -40,7 +40,7 @@ then to pilot.
 
 | | Namespace | Keycloak, from outside | Kafka, from outside | Inside the cluster |
 |---|---|---|---|---|
-| dev | `dnavio-dev` | HTTPS port `30443` | port `30094` (SASL_SSL) | `keycloak:8080`, `kafka:9092` |
+| dev | `dnavio-dev` | `https://platform.d-navio.eu`, or HTTPS port `30443` | port `30094` (SASL_SSL) | `keycloak:8080`, `kafka:9092` |
 | pilot | `dnavio-pilot` | HTTPS port `32443` | port `32094` (SASL_SSL) | `keycloak:8080`, `kafka:9092` |
 
 The Keycloak admin console is reachable only from the NTUA VPN; see

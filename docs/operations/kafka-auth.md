@@ -39,7 +39,7 @@ listener a *client* can reach (`INTERNAL`, `EXTERNAL`) requires a token.
 Client (service / partner)
    │  1. client_credentials grant (clientId + secret)
    ▼
-Keycloak realm d-navio  ──►  returns JWT (iss = pinned hostname, aud = account)
+Keycloak realm d-navio  ──►  returns JWT (iss = realm's public address, aud = account)
    │  2. SASL/OAUTHBEARER handshake presents the JWT
    ▼
 Kafka broker
@@ -51,10 +51,11 @@ Access granted / "invalid_token"
 The broker is configured with:
 
 - `KAFKA_SASL_OAUTHBEARER_JWKS_ENDPOINT_URL` → `http://keycloak:8080/realms/d-navio/protocol/openid-connect/certs` (in-cluster backchannel)
-- `KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER` → `https://147.102.6.143:30443/realms/d-navio` (the pinned Keycloak hostname)
+- `KAFKA_SASL_OAUTHBEARER_EXPECTED_ISSUER` → `https://platform.d-navio.eu/realms/d-navio` in dev, `https://147.102.6.143:32443/realms/d-navio` in pilot
 - `KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE` → `account` (Keycloak's default audience)
 
-The expected issuer must equal Keycloak's `KC_HOSTNAME` + `/realms/d-navio`. See
+The expected issuer comes from `keycloak.publicUrl`, or from `keycloak.hostname`
+when that is not set, and must equal the `iss` Keycloak stamps. See
 [../keycloak-guide.md](../keycloak-guide.md#stable-issuer-important).
 
 ## Client Configuration
@@ -134,7 +135,7 @@ kubectl exec -n dnavio-dev deploy/kafka -- \
 | Symptom (broker log) | Cause | Fix |
 |----------------------|-------|-----|
 | `Audience (aud) claim [account] present ... no expected audience` | expected audience not set | set `KAFKA_SASL_OAUTHBEARER_EXPECTED_AUDIENCE` |
-| `Invalid issuer` / `iss` mismatch | token issuer ≠ broker expected issuer | align `KC_HOSTNAME` with `EXPECTED_ISSUER` |
+| `Invalid issuer` / `iss` mismatch | token issuer ≠ broker expected issuer | right after an issuer change: wait up to 5 minutes for new tokens. Otherwise the realm's Frontend URL was changed by hand: run Deploy again |
 | `invalid_token` on every connect | client has no/expired token, or wrong realm | check client secret, token endpoint, realm |
 | client hangs forever | wrong protocol for the listener | INTERNAL → `SASL_PLAINTEXT`; EXTERNAL → `SASL_SSL` + OAUTHBEARER |
 | `SSLHandshakeException` / cert not trusted | missing/wrong truststore on EXTERNAL | point `ssl.truststore.location` at the environment's dev CA file |
