@@ -2,6 +2,9 @@
 kafka:
   storage:
     size: 2Gi
+  # First here; pilot follows once this has worked in dev for a while.
+  access:
+    mode: rules
 
 # Users of the platform realm log in on the public name, served by the proxy
 # below with a Let's Encrypt certificate. The admin console stays on

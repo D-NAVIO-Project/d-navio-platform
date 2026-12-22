@@ -7,7 +7,7 @@ import requests
 app = FastAPI(title="D-NAVIO Test Producer")
 
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "kafka:9092")
-TOPIC = os.getenv("KAFKA_TOPIC", "dnavio.telemetry.raw")
+TOPIC = os.getenv("KAFKA_TOPIC", "dnavio.test.connection")
 KEYCLOAK_URL = os.getenv("KEYCLOAK_URL", "http://keycloak:8080")
 KEYCLOAK_REALM = os.getenv("KEYCLOAK_REALM", "d-navio")
 CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "dnavio-api")

@@ -7,9 +7,8 @@ internal services and external partners connect. Kafka uses SASL/OAUTHBEARER:
 every client presents a Keycloak-issued OAuth token, which the broker validates
 against the `d-navio` realm.
 
-This is **authentication** (who you are), not yet **authorization** (what you may
-do). Topic-level ACLs are a planned follow-up; today any component's token is
-accepted on every topic without an access rule.
+This is **authentication** (who you are). What a component may then do, topic by
+topic, is in [topic-access.md](topic-access.md).
 
 ## Listener Model
 
@@ -126,7 +125,7 @@ It is never committed to git.
    secret, `bootstrap.servers=147.102.6.143:30094`, the environment's dev CA
    file (for `ssl.truststore.location`), and the topic(s) they may use.
 3. Partner builds the EXTERNAL `client.properties` above (SASL_SSL) and connects.
-4. (Future) Restrict the partner to specific topics via ACLs.
+4. Add what it may publish and read to `kafka.access` ([topic-access.md](topic-access.md)).
 
 ## Verifying
 
@@ -155,4 +154,3 @@ kubectl exec -n dnavio-dev deploy/kafka -- \
 
 - Production CA-issued certificate (replacing the self-signed dev CA) — `feat/secrets-management`
 - TLS on the INTERNAL listener (currently trusted-network `SASL_PLAINTEXT`)
-- Topic-level ACLs / authorization — `feat/rbac-access-model`

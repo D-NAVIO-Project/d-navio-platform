@@ -83,19 +83,65 @@ kafka:
       partitions: 1
       replicationFactor: 1
       config: *retainForever
-    # Mock restricted topic: demonstrates enforced ACLs. Only the admin
-    # identity may write (see kafka.acls below).
+    # Used by the platform's administration only (see kafka.access below).
     - name: dnavio.ops.admin-audit
       partitions: 1
       replicationFactor: 1
-  # Topic ACLs enforced by StandardAuthorizer, created by the kafka-acls-init
-  # Job. Topics NOT listed here remain open to any authenticated client
-  # (allow.everyone.if.no.acl.found=true). For each entry: any authenticated
-  # client may read; only the listed writer principals may produce.
-  acls:
-    - topic: dnavio.ops.admin-audit
-      writers:
-        - svc-admin
+    # For trying a connection; open to every component. Emptied after a day.
+    - name: dnavio.test.connection
+      partitions: 1
+      replicationFactor: 1
+      config:
+        retention.ms: 86400000
+        retention.bytes: 10485760     # 10 MiB
+        segment.bytes: 1048576
+  # Who may use which topic: one entry per component identity. The kafka-acls-init
+  # Job makes Kafka match this list on every deploy, so removing a line here takes
+  # the right away. See docs/operations/topic-access.md.
+  access:
+    # protected  only the topics in `protected` follow the list; the rest are open
+    #            to every component
+    # rules      every topic and reader group in the list follows it; what is not in
+    #            the list stays open
+    # strict     what is not in the list is refused
+    mode: protected
+    protected: [dnavio.ops.admin-audit]
+    # publish, read   topics, as in kafka.topics; a name ending in * means all topics
+    #                 that start with it
+    # groups          the reader groups (group.id) it uses, same rule for *
+    # manage          topics it may also create and delete
+    components:
+      # The test area: every component may try its connection here. Never real data.
+      - client: "*"
+        publish: [dnavio.test.*]
+        read: [dnavio.test.*]
+        groups: [test-*]
+      - client: svc-dml                  # T4.2: ingest-api, stream-processor
+        publish:
+          - dnavio.dml.telemetry.raw
+          - dnavio.dml.telemetry.normalized
+          - dnavio.dml.deadletter
+        read:
+          - dnavio.dml.telemetry.raw
+        groups: [dnavio-stream-processor]
+      - client: svc-frs                  # T4.2: frs-api, frs-derive, hydra-packager
+        publish:
+          - dnavio.frs.failures.reported
+          - dnavio.frs.hydra.probability-update
+        read:
+          - dnavio.dml.telemetry.normalized
+          - dnavio.frs.failures.reported
+          - dnavio.frs.incidents.cyber
+          - dnavio.hydra.riskscores
+        groups: [dnavio-frs-*, dnavio-hydra-packager]
+      - client: svc-admin                # platform administration
+        publish: [dnavio.ops.admin-audit]
+        read: [dnavio.ops.admin-audit]
+      - client: svc-test-producer        # NTUA's reference component and the demo
+        read:
+          - dnavio.dml.telemetry.normalized
+          - dnavio.frs.failures.reported
+        manage: [dnavio.test.*]
 
 # Gateway (nginx): the platform's entry point for HTTPS traffic from outside the
 # cluster, in its own pod (templates/gateway). It fronts Keycloak and, on
@@ -161,8 +207,8 @@ keycloak:
   # Identities and realm roles are provisioned by the bootstrap Job following
   # docs/operations/rbac-access-model.md: per-component service accounts
   # (svc-dml, svc-frs, svc-dynamo, svc-admin) and human realm roles (operator,
-  # analyst, integrator, admin). Kafka ACLs are enforced only for topics listed
-  # in kafka.acls; all other topics accept any authenticated client.
+  # analyst, integrator, admin). What an identity may do on Kafka is in
+  # kafka.access.
   #
   # Service-account clients whose secret the PLATFORM manages: generated on
   # first install, kept stable across upgrades, stored in the

@@ -1,11 +1,7 @@
 # D-NAVIO RBAC / Access Model
 
-> **Status: DESIGN — partially enforced.**
-> Identities and roles in this document are being provisioned in Keycloak.
-> Kafka topic **authorization (ACLs) is NOT yet enforced** — the broker currently
-> accepts any valid `d-navio` token (authentication only). ACL enforcement is
-> deferred until producer/consumer contracts are confirmed with component owners
-> (see [Topic Access Matrix](#topic-access-matrix-proposed--to-confirm)).
+> **Status:** identities, roles and organisations are in place. Topic access follows a
+> list, enforced step by step: see [topic-access.md](topic-access.md).
 
 ## Purpose
 
@@ -137,46 +133,18 @@ identity, not cluster or partner-internal infrastructure.
 
 ## Kafka Authorization
 
-### Current state (this branch)
-
-- **Authentication:** enforced on **client-facing listeners** — the INTERNAL and
-  EXTERNAL listeners require a valid `d-navio` token. The loopback BROKER and
-  CONTROLLER listeners are internal operational listeners, not exposed to partner
-  clients (see [kafka-auth.md](kafka-auth.md)).
-- **Authorization:** **not enforced** — no Kafka authorizer is enabled, so any
-  authenticated client can produce/consume any topic.
-
-### Enforcement plan (follow-up, needs confirmed contracts)
-
-Enabling `StandardAuthorizer` makes Kafka **default-deny**: every producer and
-consumer relationship must have an explicit ACL or the platform breaks. We
-therefore do **not** enable it until the producer/consumer contracts below are
-confirmed. When they are, each `svc-<component>` principal
-(`User:service-account-svc-<component>`) receives:
-
-- `WRITE` + `DESCRIBE` on topics it produces
-- `READ` + `DESCRIBE` on topics it consumes, plus `READ` on its consumer group
-
-### Topic Access Matrix (PROPOSED — TO CONFIRM)
-
-Producers are inferred from the topic naming convention
-(`dnavio.<owning-domain>.*`) and are reasonably firm. **Consumers are
-placeholders and MUST be confirmed with each component owner before any ACL is
-written.**
-
-| Topic | Producer (by convention) | Consumers (PROPOSED — confirm) |
-|-------|--------------------------|--------------------------------|
-| `dnavio.dml.telemetry.raw` | `svc-dml` | `svc-dynamo`? `svc-xai`? |
-| `dnavio.dml.telemetry.normalized` | `svc-dml` | `svc-dynamo`? `svc-dss`? `svc-xai`? `svc-frs`? |
-| `dnavio.frs.failures.reported` | `svc-frs` | `svc-dss`? `svc-dml`? `svc-ui-backend`? |
-| `dnavio.dml.deadletter` | `svc-dml` | `svc-platform-ops`? |
-
-`?` marks an unconfirmed relationship. Do not translate these into ACLs.
+- **Authentication:** the INTERNAL and EXTERNAL listeners require a valid token of a
+  component. The loopback BROKER and CONTROLLER listeners are internal and not
+  exposed to partners (see [kafka-auth.md](kafka-auth.md)).
+- **Authorization:** `kafka.access` in the Helm values lists what each `svc-*`
+  identity may publish and read. The Kafka principal is the client id, e.g.
+  `User:svc-dml`. The current list, and how far it is enforced in each environment,
+  are in [topic-access.md](topic-access.md).
 
 ## Contract Collection Template
 
-To confirm the matrix, each component owner completes the following. One block per
-component; this is the input that unlocks ACL enforcement.
+For a new component, its owner completes the following. It is the input for its entry in
+`kafka.access`.
 
 ```yaml
 component: <name>              # e.g. DML, FRS, DYNAMO
@@ -207,16 +175,15 @@ apis_exposed:                  # optional, for future API-level RBAC
 
 ## Audit & Logging (NFR-AUTH-01)
 
-- Kafka logs every failed authentication (`invalid_token`) and, once ACLs are on,
-  every authorization denial.
+- Kafka logs every failed authentication (`invalid_token`) and every refusal by the
+  access rules (`is Denied`).
 - Keycloak event logging (login/token events) should be enabled on the `d-navio`
   realm as part of the enforcement follow-up.
 
 ## Out of Scope / Next Steps
 
-1. **Confirm the topic matrix** with DML, FRS, DYNAMO owners (blocks ACLs).
-2. Enable `StandardAuthorizer` + write per-principal ACLs from confirmed contracts.
-3. Add remaining service accounts (`svc-dss`, `svc-xai`, `svc-cybersecurity`,
+1. Topic access: `rules` in pilot, then `strict` in both ([topic-access.md](topic-access.md)).
+2. Add remaining service accounts (`svc-dss`, `svc-xai`, `svc-cybersecurity`,
    `svc-xdtlib`, `svc-ui-backend`) at their onboarding.
-4. API-level RBAC (roles → routes) when the UI/backend lands.
-5. Enable Keycloak realm event logging; TLS is tracked in `feat/secrets-management`.
+3. API-level RBAC (roles → routes) when the UI/backend lands.
+4. Enable Keycloak realm event logging; TLS is tracked in `feat/secrets-management`.

@@ -5,7 +5,7 @@
 # Exercises the same path a T4.2 pod uses — from throwaway pods inside the
 # namespace, reading credentials only from the platform Secret:
 #   - Kafka on kafka:9092 (SASL_PLAINTEXT / OAUTHBEARER) as svc-dml and
-#     svc-frs, including an ACL denial on the admin-restricted topic
+#     svc-frs, including what the access rules must refuse them
 # plus deployment health, hook Jobs, memory limits, Secrets, topics, retention.
 #
 # Leaves no data behind: Kafka traffic goes to a temporary topic, deleted at
@@ -19,7 +19,7 @@ set -uo pipefail
 NS="${1:-dnavio-dev}"
 REALM="${REALM:-d-navio}"
 RUN_ID="$(date +%s)"
-TOPIC="dnavio.smoke.${RUN_ID}"
+TOPIC="dnavio.test.smoke-${RUN_ID}"
 PASSED=0
 FAILED=0
 FAILURES=()
@@ -32,16 +32,63 @@ pass() { PASSED=$((PASSED + 1)); printf '  PASS  %s\n' "$1"; }
 fail() { FAILED=$((FAILED + 1)); FAILURES+=("$1"); printf '  FAIL  %s\n' "$1"; }
 section() { printf '\n== %s ==\n' "$1"; }
 
-# Loopback BROKER listener: PLAINTEXT, broker super-user. Admin tasks only.
+# Kafka's admin tools run in a pod of their own, with the platform's tooling identity.
+# Never inside the broker's container: each tool is a second JVM within the broker's
+# memory limit, which can get the broker itself killed.
+ADMIN_POD="smoke-admin-${RUN_ID}"
 kafka_admin() {
-  kubectl exec -n "$NS" deploy/kafka -c kafka -- "$@" 2>/dev/null
+  local tool="$1"; shift
+  kubectl exec -n "$NS" "$ADMIN_POD" -- "$tool" --bootstrap-server kafka:9092 \
+    --command-config /tmp/client.properties "$@" 2>/dev/null
+}
+start_admin_pod() {
+  render "$ADMIN_POD" <<'YAML' | kubectl apply -n "$NS" -f - >/dev/null || return 1
+apiVersion: v1
+kind: Pod
+metadata:
+  name: __NAME__
+  labels:
+    dnavio.smoke/run: "__RUN__"
+spec:
+  restartPolicy: Never
+  enableServiceLinks: false
+  automountServiceAccountToken: false
+  activeDeadlineSeconds: 1200
+  containers:
+    - name: admin
+      image: __KAFKA_IMAGE__
+      imagePullPolicy: IfNotPresent
+      resources:
+        requests: { memory: 128Mi }
+        limits: { memory: 384Mi }
+      env:
+        - { name: KAFKA_HEAP_OPTS, value: "-Xmx128m" }
+        - name: CLIENT_SECRET
+          valueFrom: { secretKeyRef: { name: keycloak-client-secrets, key: dnavio-api-secret } }
+      command:
+        - /bin/bash
+        - -c
+        - |
+          cat > /tmp/client.properties <<EOF
+          security.protocol=SASL_PLAINTEXT
+          sasl.mechanism=OAUTHBEARER
+          sasl.login.callback.handler.class=org.apache.kafka.common.security.oauthbearer.secured.OAuthBearerLoginCallbackHandler
+          sasl.oauthbearer.token.endpoint.url=http://keycloak:8080/realms/__REALM__/protocol/openid-connect/token
+          sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required clientId="dnavio-api" clientSecret="${CLIENT_SECRET}" ;
+          EOF
+          touch /tmp/ready
+          exec sleep 1200
+      readinessProbe:
+        exec: { command: [test, -f, /tmp/ready] }
+        periodSeconds: 1
+YAML
+  kubectl wait pod "$ADMIN_POD" -n "$NS" --for=condition=Ready --timeout=90s >/dev/null 2>&1
 }
 
 cleanup() {
+  kafka_admin kafka-topics --delete --topic "$TOPIC" >/dev/null 2>&1
   kubectl delete pod -n "$NS" -l "dnavio.smoke/run=${RUN_ID}" \
     --ignore-not-found --wait=false >/dev/null 2>&1
-  kafka_admin kafka-topics --bootstrap-server 127.0.0.1:9091 \
-    --delete --topic "$TOPIC" >/dev/null 2>&1
   rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -50,7 +97,8 @@ trap cleanup EXIT
 render() {
   sed -e "s|__NAME__|$1|g" -e "s|__CLIENT__|${2:-}|g" -e "s|__NEGATIVE__|${3:-0}|g" \
       -e "s|__RUN__|${RUN_ID}|g" -e "s|__TOPIC__|${TOPIC}|g" \
-      -e "s|__REALM__|${REALM}|g" -e "s|__KAFKA_IMAGE__|${KAFKA_IMAGE}|g"
+      -e "s|__REALM__|${REALM}|g" -e "s|__KAFKA_IMAGE__|${KAFKA_IMAGE}|g" \
+      -e "s|__FORBIDDEN__|${4:-}|g"
 }
 
 # run_pod NAME < manifest-file — waits for the pod to finish and relays its
@@ -126,17 +174,19 @@ check_keys dnavio-component-credentials svc-dml-client-id svc-dml-client-secret 
   svc-frs-client-id svc-frs-client-secret
 
 section "Topics and retention"
-topics="$(kafka_admin kafka-topics --bootstrap-server 127.0.0.1:9091 --list)"
+start_admin_pod || fail "the pod for Kafka's admin tools did not start"
+topics="$(kafka_admin kafka-topics --list)"
 for t in dnavio.dml.telemetry.raw dnavio.dml.telemetry.normalized dnavio.dml.deadletter \
          dnavio.frs.failures.reported dnavio.frs.hydra.probability-update \
-         dnavio.hydra.riskscores dnavio.frs.incidents.cyber dnavio.ops.admin-audit; do
+         dnavio.hydra.riskscores dnavio.frs.incidents.cyber dnavio.ops.admin-audit \
+         dnavio.test.connection; do
   # Capture-then-match, never `cmd | grep -q`: grep -q exits at the first
   # match, the writer gets SIGPIPE, and pipefail turns a match into a failure.
   if grep -qx "$t" <<< "$topics"; then pass "topic $t exists"; else fail "topic $t missing"; fi
 done
 check_config() {
   local cfg
-  cfg="$(kafka_admin kafka-configs --bootstrap-server 127.0.0.1:9091 --describe \
+  cfg="$(kafka_admin kafka-configs --describe \
            --entity-type topics --entity-name "$1")"
   case "$cfg" in
     *"$2"*) pass "$1 has $2" ;;
@@ -148,7 +198,7 @@ check_config dnavio.frs.failures.reported retention.ms=-1
 
 # ---------------------------------------------------------------------------
 section "Kafka, as T4.2 would connect (OAUTHBEARER on kafka:9092)"
-if kafka_admin kafka-topics --bootstrap-server 127.0.0.1:9091 --create \
+if kafka_admin kafka-topics --create \
      --topic "$TOPIC" --partitions 1 --replication-factor 1 >/dev/null; then
   printf '        temporary topic %s (deleted at the end)\n' "$TOPIC"
 else
@@ -156,9 +206,11 @@ else
 fi
 
 kafka_pod() {
-  # kafka_pod CLIENT NEGATIVE — NEGATIVE=1 also asserts the ACL denial.
+  # kafka_pod CLIENT NEGATIVE FORBIDDEN — NEGATIVE=1 also asserts that writing to
+  # the admin-only topic is refused; FORBIDDEN is a topic it must not be able to
+  # read (only read: a write that is wrongly accepted would reach real consumers).
   local name="smoke-kafka-${1#svc-}-${RUN_ID}"
-  render "$name" "$1" "$2" > "$WORK/$name.yaml" <<'YAML'
+  render "$name" "$1" "$2" "${3:-}" > "$WORK/$name.yaml" <<'YAML'
 apiVersion: v1
 kind: Pod
 metadata:
@@ -209,7 +261,7 @@ spec:
           fi
           got=$(kafka-console-consumer --bootstrap-server kafka:9092 \
                   --consumer.config /tmp/client.properties --topic __TOPIC__ --from-beginning \
-                  --max-messages 10 --timeout-ms 20000 --group "smoke-${CLIENT_ID}-__RUN__" 2>&1)
+                  --max-messages 10 --timeout-ms 20000 --group "test-smoke-${CLIENT_ID}-__RUN__" 2>&1)
           if echo "$got" | grep -q "$marker"; then
             echo "CHECK PASS kafka[${CLIENT_ID}]: consumed its own message back (consumer group)"
           else
@@ -226,12 +278,29 @@ spec:
               rc=1
             fi
           fi
+          if [ -n "__FORBIDDEN__" ]; then
+            out=$(kafka-console-consumer --bootstrap-server kafka:9092 --consumer.config /tmp/client.properties \
+                    --topic __FORBIDDEN__ --max-messages 1 --timeout-ms 15000 --group "test-smoke-${CLIENT_ID}-__RUN__" 2>&1)
+            if echo "$out" | grep -qE 'TopicAuthorizationException|Not authorized to access topics'; then
+              echo "CHECK PASS kafka[${CLIENT_ID}]: reading __FORBIDDEN__ is refused"
+            else
+              echo "CHECK FAIL kafka[${CLIENT_ID}]: reading __FORBIDDEN__ was NOT refused"
+              rc=1
+            fi
+          fi
           exit $rc
 YAML
   run_pod "$name" < "$WORK/$name.yaml"
 }
-kafka_pod svc-dml 1
-kafka_pod svc-frs 0
+# In mode "protected" only the admin topic has rules (docs/operations/topic-access.md).
+mode="$(kubectl get configmap kafka-access -n "$NS" -o go-template='{{index .data "access.json"}}' 2>/dev/null \
+  | sed -n 's/.*"mode": "\([a-z]*\)".*/\1/p')"
+printf '        access rules: mode %s\n' "${mode:-unknown}"
+case "$mode" in
+  rules|strict) kafka_pod svc-dml 1 dnavio.frs.failures.reported
+                kafka_pod svc-frs 0 dnavio.dml.telemetry.raw ;;
+  *) kafka_pod svc-dml 1; kafka_pod svc-frs 0 ;;
+esac
 
 # ---------------------------------------------------------------------------
 printf '\n== Result: %d passed, %d failed ==\n' "$PASSED" "$FAILED"

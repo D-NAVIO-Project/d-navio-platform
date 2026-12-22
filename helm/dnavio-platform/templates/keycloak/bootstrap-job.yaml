@@ -262,7 +262,7 @@ spec:
               # svc-admin is the platform-administration machine identity: it
               # holds the 'admin' realm role (so its tokens carry it in
               # realm_access.roles) and is the only principal allowed to write
-              # to ACL-restricted admin topics (see kafka.acls in values.yaml).
+              # to ACL-restricted admin topics (see kafka.access in values.yaml).
               # add-roles is idempotent.
               "$KCADM" add-roles -r "${REALM}" \
                 --uusername "service-account-svc-admin" \

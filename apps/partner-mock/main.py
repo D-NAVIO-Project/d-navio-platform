@@ -24,7 +24,7 @@ TOKEN_URL     = os.getenv("KAFKA_TOKEN_URL", "https://147.102.6.143:30443/realms
 CLIENT_ID     = os.getenv("KAFKA_CLIENT_ID", "svc-dynamo")
 CLIENT_SECRET = os.getenv("KAFKA_CLIENT_SECRET", "")
 CA_CERT       = os.getenv("KAFKA_CA_CERT", "/etc/dnavio-ca/ca.crt")
-TOPIC         = os.getenv("KAFKA_TOPIC", "dnavio.dml.telemetry.raw")
+TOPIC         = os.getenv("KAFKA_TOPIC", "dnavio.test.connection")
 
 
 def _fetch_token(config):
@@ -111,7 +111,7 @@ def messages(limit: int = 10):
     try:
         c = Consumer({
             **_kafka_conf(),
-            "group.id": f"{CLIENT_ID}-mock-reader",
+            "group.id": f"test-{CLIENT_ID}",
             "auto.offset.reset": "earliest",
         })
         c.subscribe([TOPIC])

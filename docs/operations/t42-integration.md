@@ -52,9 +52,9 @@ e.g. `credentials/svc-dml-client-secret`.
 | `pilot-replayer`, `metis-connector` | — (HTTP to `ingest-api`) | — |
 
 The broker derives the Kafka principal from the token's `azp` claim, so these
-appear as `User:svc-dml` / `User:svc-frs`. Topic ACLs are currently enforced
-only on `dnavio.ops.admin-audit`; every other topic accepts any authenticated
-client.
+appear as `User:svc-dml` / `User:svc-frs`. What each may publish and read, and with
+which group ids, is in [topic-access.md](topic-access.md). A new topic or group id
+needs a line there first.
 
 ## What T4.2 runs: the platform's datastores
 

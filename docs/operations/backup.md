@@ -8,7 +8,7 @@ Every night the platform saves what cannot be rebuilt from this repository:
 | Nginx Proxy Manager (dev): proxy hosts, admin accounts, certificates | Made by hand in its UI |
 | The Secrets: Keycloak's admin login, components' credentials, our certificate | Created once, on the VM only |
 
-Not included: messages in Kafka, and T4.2's databases, which are T4.2's to back up.
+Not included: messages and access rules in Kafka (a deploy sets the rules again), and T4.2's databases, which are T4.2's to back up.
 
 Nothing is stopped for it. Keycloak's database is copied at a moment when nothing is
 written to it, and Keycloak then reads the copy in a separate container: a copy it

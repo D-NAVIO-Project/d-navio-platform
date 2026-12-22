@@ -40,7 +40,7 @@ spec:
             - name: KAFKA_TOKEN_URL
               value: "https://147.102.6.143:30443/realms/d-navio/protocol/openid-connect/token"
             - name: KAFKA_TOPIC
-              value: "dnavio.dml.telemetry.raw"
+              value: "dnavio.test.connection"
             - name: KAFKA_CA_CERT
               value: "/etc/dnavio-ca/ca.crt"
             - name: KAFKA_CLIENT_ID

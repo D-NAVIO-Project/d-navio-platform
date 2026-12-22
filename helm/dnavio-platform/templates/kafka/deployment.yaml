@@ -114,20 +114,20 @@ spec:
             - name: KAFKA_LISTENER_NAME_EXTERNAL_OAUTHBEARER_SASL_JAAS_CONFIG
               value: "org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required ;"
             # --- Authorization (ACLs) ---
-            # StandardAuthorizer with incremental rollout: topics WITHOUT ACLs
-            # remain open to any authenticated client; topics WITH ACLs are
-            # deny-by-default. ACLs are created by the kafka-acls-init Job from
-            # .Values.kafka.acls.
+            # The rules come from .Values.kafka.access, applied by the
+            # kafka-acls-init Job. A topic with rules is closed to everyone else;
+            # one without is open to every component, except in mode 'strict'.
             - name: KAFKA_AUTHORIZER_CLASS_NAME
               value: "org.apache.kafka.metadata.authorizer.StandardAuthorizer"
             - name: KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND
-              value: "true"
+              value: {{ ne .Values.kafka.access.mode "strict" | quote }}
             # Loopback listeners (BROKER inter-broker, CONTROLLER quorum) are
             # PLAINTEXT and map to ANONYMOUS — the broker itself must be super
             # user or KRaft breaks. Dev-grade tradeoff: anything reaching the
             # controller port unauthenticated would also be ANONYMOUS.
             - name: KAFKA_SUPER_USERS
-              value: "User:ANONYMOUS"
+              # and the platform's own tooling identity, which manages topics and rules.
+              value: "User:ANONYMOUS;User:{{ .Values.keycloak.clients.dnavioApi.clientId }}"
             # Derive the Kafka principal from the token's azp claim (the
             # Keycloak client id) instead of the opaque sub UUID, so ACLs read
             # as User:svc-admin / User:svc-dynamo.

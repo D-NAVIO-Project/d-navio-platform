@@ -11,7 +11,7 @@ components:
     memory: 256Mi
     env:
       KAFKA_BOOTSTRAP: kafka:9092
-      KAFKA_TOPIC: dnavio.dml.telemetry.raw
+      KAFKA_TOPIC: dnavio.test.connection
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: d-navio
     secretEnv:

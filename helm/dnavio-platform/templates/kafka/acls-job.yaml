@@ -1,4 +1,30 @@
-{{- if .Values.kafka.acls }}
+{{- $access := .Values.kafka.access }}
+{{- if not (has $access.mode (list "protected" "rules" "strict")) }}
+{{- fail (printf "kafka.access.mode: %q must be protected, rules or strict" $access.mode) }}
+{{- end }}
+{{- /* A misspelled topic would silently give access to nothing. */}}
+{{- $topics := list }}
+{{- range .Values.kafka.topics }}{{ $topics = append $topics .name }}{{ end }}
+{{- range $c := $access.components }}
+{{- range (concat ($c.publish | default list) ($c.read | default list)) }}
+{{- if and (not (hasSuffix "*" .)) (not (has . $topics)) }}
+{{- fail (printf "kafka.access: %s uses topic %q, which is not in kafka.topics" $c.client .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-access
+  labels:
+    {{- include "dnavio-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kafka
+data:
+  access.json: |
+    {{- $access | toPrettyJson | nindent 4 }}
+  apply.py: |
+    {{- .Files.Get "files/kafka-access/apply.py" | nindent 4 }}
+---
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -7,8 +33,8 @@ metadata:
     {{- include "dnavio-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: kafka
   annotations:
-    # Weight 15 > kafka-topics-init (10) so the topics exist before ACLs are
-    # attached to them. kafka-acls --add is idempotent (re-adding is a no-op).
+    # Weight 15 > kafka-topics-init (10), so the topics exist first. Makes Kafka's
+    # rules match kafka.access on every deploy, including removing old ones.
     helm.sh/hook: post-install,post-upgrade
     helm.sh/hook-weight: "15"
     helm.sh/hook-delete-policy: before-hook-creation
@@ -22,7 +48,7 @@ spec:
     spec:
       restartPolicy: OnFailure
       containers:
-        - name: create-acls
+        - name: apply
           image: "{{ .Values.kafka.image.repository }}:{{ .Values.kafka.image.tag }}"
           env:
             - name: DNAVIO_API_SECRET
@@ -41,22 +67,12 @@ spec:
               sasl.oauthbearer.token.endpoint.url=http://keycloak:8080/realms/{{ .Values.keycloak.realm }}/protocol/openid-connect/token
               sasl.jaas.config=org.apache.kafka.common.security.oauthbearer.OAuthBearerLoginModule required clientId="{{ .Values.keycloak.clients.dnavioApi.clientId }}" clientSecret="${DNAVIO_API_SECRET}" ;
               EOF
-              {{- range $acl := .Values.kafka.acls }}
-              echo "Applying ACLs for topic {{ $acl.topic }}: read open, write restricted to {{ $acl.writers | join ", " }}"
-              # Any authenticated client may read.
-              kafka-acls --bootstrap-server kafka:9092 \
-                --command-config /tmp/client.properties \
-                --add --allow-principal "User:*" \
-                --operation Read --operation Describe \
-                --topic {{ $acl.topic }}
-              {{- range $writer := $acl.writers }}
-              # Only the listed writers may produce.
-              kafka-acls --bootstrap-server kafka:9092 \
-                --command-config /tmp/client.properties \
-                --add --allow-principal "User:{{ $writer }}" \
-                --operation Write --operation Describe \
-                --topic {{ $acl.topic }}
-              {{- end }}
-              {{- end }}
-              echo "All D-NAVIO topic ACLs applied."
-{{- end }}
+              exec python3 -u /etc/kafka-access/apply.py
+          volumeMounts:
+            - name: access
+              mountPath: /etc/kafka-access
+              readOnly: true
+      volumes:
+        - name: access
+          configMap:
+            name: kafka-access
