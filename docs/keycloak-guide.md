@@ -119,7 +119,7 @@ The `d-navio` realm has its own login page, in
 |---|---|
 | `resources/css/dnavio.css` | Colours and layout, light and dark. The colour variables are at the top |
 | `resources/img/logo.png`, `favicon.ico` | Logo and browser tab icon |
-| `resources/img/background.jpg` | Page background, shown under a light or dark wash (`--dn-page-wash` in the CSS). Keep it under ~500 KB: the whole theme travels in one ConfigMap, limited to 1 MiB |
+| `resources/img/background.jpg` | Page background, shown under a light or dark wash (`--dn-page-wash` in the CSS). Keep it under 200 KB: Helm stores the whole platform in 1 MB, and every KB of photo takes almost three. Above that, every deploy fails |
 | `messages/messages_en.properties` | Wording that differs from Keycloak's |
 | `theme.properties` | Builds on Keycloak's own theme, `keycloak.v2` |
 
