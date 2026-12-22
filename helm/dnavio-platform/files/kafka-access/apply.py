@@ -1,9 +1,8 @@
 """Make Kafka's access rules match kafka.access in values.yaml. Runs in the kafka-acls-init Job.
 
 The list is the only source: missing rules are added, and rules that are no longer in
-it are removed, also ones made by hand. No component is cut off while this runs: a
-topic that had no rules yet is first opened to everyone, then gets its own rules, and
-only then is closed to the rest.
+it are removed, also ones made by hand. No component is cut off while this runs, neither
+when a topic gets its first rules nor when it loses its last ones.
 """
 import json
 import re
@@ -88,16 +87,21 @@ def main():
     want, have = wanted(access), current()
     print("Mode '{}': {} rules wanted, {} there now.".format(access["mode"], len(want), len(have)))
 
+    def topics(rules):
+        return {r[:3] for r in rules if r[0] == "TOPIC"}
+
     if access["mode"] != "strict":
-        # Topics are open until their first rule. Keep them open until they have all of theirs.
-        with_rules = {r[:3] for r in have}
-        opening = {r[:3] + (EVERYONE, operation) for r in want if r[0] == "TOPIC" and r[:3] not in with_rules for operation in ("READ", "WRITE")}
-        opening -= want  # where everyone is allowed anyway, the normal step adds it
-        if opening:
-            change("add", opening)
-            have |= opening
+        # A topic is open until its first rule, and again after its last one. While that
+        # changes, open it to everyone, so that nobody is refused halfway.
+        changing = topics(want) ^ topics(have)
+        opening = {topic + (EVERYONE, operation) for topic in changing for operation in ("READ", "WRITE")} - want - have
+        change("add", opening)
+        have |= opening
     change("add", want - have)
-    change("remove", have - want)
+    # Where no rules remain, the one for everyone goes last.
+    last = {r for r in have - want if r[3] == EVERYONE and r[:3] not in topics(want)}
+    change("remove", have - want - last)
+    change("remove", last)
 
     left = current()
     if left != want:

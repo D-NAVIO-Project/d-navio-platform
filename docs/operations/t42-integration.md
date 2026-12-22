@@ -114,8 +114,8 @@ These are **not** made by the platform; they belong to the T4.2 owners.
    `kafka:9092`.
 
 3. **Datastores** as described above: an own chart (e.g. `deploy/infra`)
-   with `t42-` names, credentials in `t42-secrets` instead of the hardcoded
-   `postgres://dnavio:dnavio@...`, limits and probes; passed to the deploy
+   with `t42-` names, credentials in `t42-secrets` instead of a password
+   written in the chart, limits and probes; passed to the deploy
    workflow as `chart: deploy/infra`.
 
 4. **Services via the component chart.** Add `deploy/dnavio-values.yaml` —

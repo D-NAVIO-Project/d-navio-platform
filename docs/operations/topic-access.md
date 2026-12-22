@@ -24,8 +24,8 @@ right away, and rules made by hand in Kafka are removed.
 
 The plan is to move each environment one step at a time: `rules` in dev, then in pilot,
 then `strict` in both. Changing to or from `strict` restarts Kafka. Going from
-`protected` to `rules` does not cut anyone off: a topic is closed only when all of its
-rules are there.
+`protected` to `rules`, or back, does not cut anyone off: a topic is closed only when all
+of its rules are there. So if the rules cause trouble, set the mode back and deploy.
 
 ## Who may do what
 
