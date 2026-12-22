@@ -5,6 +5,9 @@ metadata:
   labels:
     {{- include "dnavio-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: keycloak
+  annotations:
+    # People's accounts survive an uninstall.
+    helm.sh/resource-policy: keep
 spec:
   accessModes:
     - ReadWriteOnce

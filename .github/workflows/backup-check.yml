@@ -1,0 +1,23 @@
+name: Backup check
+
+# Every morning: fails if an environment has no recent backup, so that a broken
+# backup is noticed before it is needed. It only looks; the backup itself is the
+# CronJob platform-backup (docs/operations/backup.md).
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Recent backup in dev and pilot
+    runs-on: [self-hosted, dnavio-vm]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: kubectl config use-context kubernetes-admin@kubernetes
+      - run: scripts/operations/backup.sh check dnavio-dev dnavio-pilot

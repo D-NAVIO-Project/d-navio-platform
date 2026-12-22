@@ -6,6 +6,10 @@ gateway:
 keycloak:
   hostname: "https://147.102.6.143:32443"
 
+# Half an hour after dev, so that the two never need memory at the same time.
+backup:
+  schedule: "0 2 * * *"
+
 kafka:
   external:
     advertisedHost: "147.102.6.143"

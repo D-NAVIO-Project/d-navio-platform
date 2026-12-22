@@ -1,0 +1,161 @@
+{{- if .Values.backup.enabled }}
+# Every night: one file with what cannot be rebuilt from this repository. Nothing
+# is stopped, and the volumes are only read. See docs/operations/backup.md.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: platform-backup
+  labels:
+    {{- include "dnavio-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1200
+      template:
+        metadata:
+          labels:
+            {{- include "dnavio-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          initContainers:
+            # Keycloak keeps its database open, so the file is copied while in
+            # use, at a moment when nothing is being written: the original is the
+            # same before and after, and equal to the copy. Keycloak then exports
+            # from the COPY, which proves it can be read and gives a second form
+            # that another Keycloak can import.
+            # In its own container, so it never competes for Keycloak's memory.
+            - name: keycloak
+              image: "{{ .Values.keycloak.image.repository }}:{{ .Values.keycloak.image.tag }}"
+              command:
+                - /bin/bash
+                - -c
+                - |
+                  set -u
+                  SOURCE=/source/h2/keycloakdb.mv.db
+                  COPY=/work/keycloak/database/keycloakdb.mv.db
+                  sum() { sha256sum < "$1"; }
+                  copy() {
+                    local before size
+                    for _ in $(seq 1 60); do
+                      size=$(stat -c %s "$SOURCE") && before=$(sum "$SOURCE") && cp "$SOURCE" "$COPY" || return 1
+                      if [ "$before" = "$(sum "$COPY")" ] && [ "$before" = "$(sum "$SOURCE")" ]; then
+                        return 0
+                      fi
+                      sleep 1
+                    done
+                    # Never quiet for a minute: accept a complete copy, if it can be read.
+                    echo "Keycloak was busy the whole time; the copy may miss the last seconds."
+                    [ "$(stat -c %s "$COPY")" -ge "$size" ]
+                  }
+                  for try in 1 2 3 4 5; do
+                    rm -rf /work/keycloak /opt/keycloak/data/h2
+                    mkdir -p /work/keycloak/database /work/keycloak/export /opt/keycloak/data/h2
+                    if copy &&
+                       cp "$COPY" /opt/keycloak/data/h2/ &&
+                       /opt/keycloak/bin/kc.sh export --dir /work/keycloak/export --users realm_file > /tmp/export.log 2>&1; then
+                      chmod -R a+rX /work/keycloak
+                      echo "Copied Keycloak's database and read it back (attempt ${try})."
+                      exit 0
+                    fi
+                    echo "Attempt ${try} failed:"
+                    grep -hE 'ERROR|Exception|denied|No such' /tmp/export.log 2>/dev/null | head -3
+                    sleep 15
+                  done
+                  exit 1
+              env:
+                - name: JAVA_OPTS_APPEND
+                  value: "-Xms64m -Xmx384m -XX:MaxMetaspaceSize=192m"
+              resources:
+                requests:
+                  memory: "256Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "768Mi"
+              securityContext:
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: keycloak-data
+                  mountPath: /source
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+          containers:
+            - name: pack
+              image: "{{ .Values.kafka.image.repository }}:{{ .Values.kafka.image.tag }}"  # for its Python
+              command: ["python3", "/scripts/backup.py"]
+              env:
+                - name: NAMESPACE
+                  value: {{ .Release.Namespace }}
+                - name: REALM
+                  value: {{ .Values.keycloak.realm | quote }}
+                - name: KEEP
+                  value: {{ .Values.backup.keep | quote }}
+                - name: KEYCLOAK_IMAGE
+                  value: "{{ .Values.keycloak.image.repository }}:{{ .Values.keycloak.image.tag }}"
+              resources:
+                requests:
+                  memory: "32Mi"
+                  cpu: "50m"
+                limits:
+                  memory: "128Mi"
+              securityContext:
+                # The proxy's keys belong to root. Nothing else needs it.
+                runAsUser: 0
+                allowPrivilegeEscalation: false
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+                - name: work
+                  mountPath: /work
+                - name: backups
+                  mountPath: /backups
+                {{- range (list "keycloak-credentials" "keycloak-client-secrets" "dnavio-component-credentials" .Values.tls.secretName) }}
+                - name: secret-{{ . }}
+                  mountPath: /secrets/{{ . }}
+                  readOnly: true
+                {{- end }}
+                {{- if .Values.proxyManager.enabled }}
+                - name: proxy-manager-data
+                  mountPath: /proxy/data
+                  readOnly: true
+                - name: proxy-manager-letsencrypt
+                  mountPath: /proxy/letsencrypt
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: scripts
+              configMap:
+                name: platform-backup
+            - name: backups
+              persistentVolumeClaim:
+                claimName: platform-backups
+            - name: keycloak-data
+              persistentVolumeClaim:
+                claimName: keycloak-data
+            {{- range (list "keycloak-credentials" "keycloak-client-secrets" "dnavio-component-credentials" .Values.tls.secretName) }}
+            - name: secret-{{ . }}
+              secret:
+                secretName: {{ . }}
+            {{- end }}
+            {{- if .Values.proxyManager.enabled }}
+            - name: proxy-manager-data
+              persistentVolumeClaim:
+                claimName: proxy-manager-data
+            - name: proxy-manager-letsencrypt
+              persistentVolumeClaim:
+                claimName: proxy-manager-letsencrypt
+            {{- end }}
+{{- end }}
